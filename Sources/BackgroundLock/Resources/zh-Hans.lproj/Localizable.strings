@@ -1,12 +1,10 @@
-"app.title" = "后台锁屏";
+"app.title" = "月幕";
 "app.covered" = "已遮屏";
-"app.ready" = "未遮屏";
-"app.idle" = "等待空闲";
-"app.subtitle" = "遮住所有显示器，保持后台任务运行。";
+"app.subtitle" = "遮屏时 Mac 保持登录，退出后桌面会重新可见。";
 "app.open" = "打开控制窗口";
 "app.quit" = "退出";
 "app.quitButton" = "退出应用";
-"app.activity" = "遮屏期间保持后台任务运行";
+"app.activity" = "月幕保持 Mac 唤醒";
 
 "language.title" = "语言";
 "language.system" = "跟随系统";
@@ -23,15 +21,15 @@
 "cover.softwareNote" = "已放行其他软件的输入，包括改键工具";
 "cover.softwareHelp" = "默认只放行 Codex，开启后其他软件的输入也会通过";
 "cover.rescue" = "紧急退出";
-"cover.rescueOn" = "长按 ⌃ ⌥ ⇧ ⌘ 8 秒可免密退出";
+"cover.rescueOn" = "长按 ⌃ ⌥ ⇧ ⌘ 8 秒，任何人都可免密退出";
 "cover.rescueOff" = "已关闭免密退出，请牢记解锁密码";
 "cover.rescueMenu" = "长按 ⌃⌥⇧⌘ 8 秒免密退出";
 
 "help.title" = "使用帮助";
-"help.first" = "首次使用请先授权，再试用 30 秒。正式遮屏使用 6 至 12 位数字密码。";
+"help.first" = "首次使用请先授权，再试用 30 秒。正式遮屏请设置 4 到 18 位密码。";
 "help.unlock" = "解锁时先按 Return，看到输入提示后再输密码，最后按 Return。出现安全输入警告时请勿输入密码。";
 "help.privacy" = "遮屏期间桌面保持登录，应用退出后桌面会重新可见。需要保护敏感信息时请使用系统锁屏。";
-"help.reopen" = "关闭窗口后，可点菜单栏的月夜锁图标重新打开。";
+"help.reopen" = "关闭窗口后，点菜单栏的月幕图标重新打开。";
 
 "permissions.title" = "输入权限";
 "permissions.menu" = "输入权限…";
@@ -40,7 +38,7 @@
 "permissions.granted" = "已授权";
 "permissions.partial" = "部分授权";
 "permissions.pending" = "待授权";
-"permissions.body" = "在「系统设置」的「隐私与安全性」中为后台锁屏打开这两项权限。如有提示，请重新打开应用。";
+"permissions.body" = "在「系统设置 → 隐私与安全性」中授权。如果升级后开关已打开却仍显示待授权，请退出月幕，从对应列表移除旧记录，再添加「应用程序」里的月幕并重新打开。";
 "permissions.request" = "请求输入权限";
 
 "trial.start" = "试用 30 秒";
@@ -65,10 +63,10 @@
 "pin.action" = "设置";
 "pin.menu" = "设置解锁密码…";
 "pin.title" = "设置解锁密码";
-"pin.type" = "输入数字密码";
+"pin.type" = "输入密码";
 "pin.repeat" = "再次输入密码";
-"pin.saved" = "使用 6 到 12 位数字，保存在本机钥匙串。";
-"pin.length" = "请设置 6 到 12 位数字密码";
+"pin.saved" = "4 到 18 位，可用大小写英文字母、数字、空格和半角符号。解锁按美式键盘布局输入。密码保存在本机钥匙串。";
+"pin.length" = "请用 4 到 18 位英文、数字、空格或半角符号";
 "pin.again" = "请再次输入密码";
 "pin.mismatch" = "两次输入的密码不同";
 "pin.match" = "两次输入一致";
@@ -80,10 +78,10 @@
 "unlock.menu" = "输入密码解锁";
 "unlock.secure" = "安全输入中，请勿输入密码";
 "unlock.begin" = "按 Return 开始解锁";
-"unlock.normal" = "输入应用密码，按 Return 确认";
+"unlock.normal" = "按美式键位输入应用密码，按 Return 确认";
 "unlock.trial" = "输入试用码，按 Return 确认";
 "unlock.release" = "松开回车键完成解锁";
-"unlock.long" = "最多 12 位，请按 Delete 删除多余数字";
+"unlock.long" = "最多 18 位，请按 Delete 删除多余字符";
 "unlock.retry" = "密码错误，请重新输入";
 "unlock.wait" = "%ld 秒后重试";
 
@@ -97,7 +95,6 @@
 "error.recheck" = "请检查系统输入权限后重新开启。";
 
 "eye.title" = "护眼";
-"eye.percent" = "护眼 %ld%%";
 "eye.menu" = "护眼与休息…";
 "eye.restMenu" = "立即休息 · %@";
 "eye.resumeMenu" = "恢复护眼提醒";
@@ -105,37 +102,29 @@
 "eye.skipMenu" = "跳过本次休息";
 "eye.count" = "%ld 次";
 "eye.status" = "疲劳值 %ld%% · 今日 %@";
-"eye.back" = "返回遮屏";
-"eye.today" = "今日护眼";
-"eye.settings" = "提醒规则";
+"eye.settings" = "提醒设置";
 "eye.trends" = "使用趋势";
 "eye.enable" = "开启护眼";
 "eye.notice" = "护眼提醒";
 "eye.ok" = "好";
-"eye.usage" = "今日用眼";
 "eye.smart" = "智能计时";
 "eye.continuous" = "连续计时";
-"eye.total" = "今日使用";
 "eye.peak" = "满格时长";
 "eye.rate" = "休息完成率";
 "eye.graph" = "疲劳值变化";
 "eye.fatigue" = "疲劳值";
-"eye.completed" = "提醒 %ld 次    完成 %ld 次";
 "eye.skipped" = "跳过或中断 %ld 次";
 "eye.off" = "尚未开启";
 "eye.resting" = "正在休息";
-"eye.due" = "该休息了";
 "eye.remaining" = "再使用 %@ 达到满格";
 "eye.yesterday" = "暂无昨日记录";
 "eye.same" = "与昨日用时相同";
 "eye.more" = "比昨日多 %@";
 "eye.less" = "比昨日少 %@";
-"eye.intro" = "开启后在本机计时。若 Eye Monitor 仍在提醒，建议只保留一处提醒。";
 "eye.tracking" = "仅统计用时，自动提醒已关闭。";
 "eye.tomorrow" = "提醒已暂停至明天 %@";
 "eye.until" = "提醒已暂停至 %@";
 "eye.schedule" = "工作 %ld 分钟，休息 %@ · 满格每 %ld 分钟提醒";
-"eye.left" = "休息剩余 %@";
 "eye.skip" = "跳过本次";
 "eye.rest" = "立即休息";
 "eye.configure" = "设置规则";
@@ -165,7 +154,7 @@
 "rules.repeat" = "满格重复间隔";
 "rules.short" = "20 分钟 / 20 秒";
 "rules.long" = "60 分钟 / 5 分钟";
-"rules.fatigue" = "使用时疲劳值上升，离开时按休息时长等比例回落。该数值仅用于安排休息。";
+"rules.fatigue" = "百分比只用来安排休息。离开时按休息时长等比例回落。";
 "rules.activity" = "活动判断";
 "rules.mode" = "模式";
 "rules.pointer" = "鼠标、触控板和滚动";
@@ -173,7 +162,7 @@
 "rules.changes" = "屏幕变化检测";
 "rules.noCapture" = "检测暂不可用，请检查屏幕录制权限。";
 "rules.noSignals" = "至少开启一种活动来源才能计时。";
-"rules.smart" = "每分钟判断一次。可选的屏幕检测每 15 秒对比主屏小图，仅在内存中处理，需要屏幕录制权限。";
+"rules.smart" = "每 5 秒判断一次。屏幕变化检测每 15 秒比较主屏缩略图，只在内存处理。";
 "rules.continuous" = "适合阅读或观影。屏幕唤醒时持续计时，锁屏、睡眠和密码遮屏时按休息计算。";
 "rules.cover" = "护眼提醒不拦截键鼠。密码遮屏期间会收起提醒，休息结束不会解锁。";
 "rules.daily" = "每日用时";
@@ -230,10 +219,10 @@
 "history.time" = "用时";
 "history.rate" = "完成率（%）";
 "history.minutes" = "用时（分钟）";
-"history.summary" = "已完整休息 %ld / %ld 次。仅统计弹窗倒计时，跳过和中断不算完成。CSV 包含所有日期的分钟记录。";
+"history.summary" = "完整休息 %ld / %ld 次。延后和纯通知不计入完成率。CSV 包含所有日期。";
 "history.file" = "护眼记录.csv";
 
-"error.login" = "请在系统设置的登录项中允许后台锁屏。";
+"error.login" = "请在系统设置的登录项中允许月幕。";
 "error.loginUpdate" = "无法更新登录项。请将应用移至「应用程序」后重试。";
 "error.today" = "无法读取今日护眼记录，已停止写入以保护原文件。";
 "error.yesterday" = "昨日记录无法读取，已保留原文件。";
@@ -247,6 +236,48 @@
 "error.export" = "无法导出记录，请检查文件和保存位置。";
 "error.photo" = "无法读取或保存这张图片。";
 "error.capture" = "需要允许屏幕录制。授权后请按系统提示重新打开应用。";
-"error.notifications" = "系统通知未获授权，将使用短暂横幅。可在系统设置中允许后台锁屏发送通知。";
+"error.notifications" = "系统通知未获授权，将使用短暂横幅。可在系统设置中允许月幕发送通知。";
 
-"eye.empty" = "计时后将在这里显示曲线";
+
+"nav.cover" = "遮屏";
+"nav.access" = "解锁与权限";
+"nav.behavior" = "运行选项";
+"wake.title" = "保持唤醒";
+"wake.cover" = "仅遮屏时";
+"wake.quit" = "直到退出应用";
+"wake.until" = "至 %@";
+"cover.codex" = "默认只放行 Codex 的软件输入";
+"focus.later" = "5 分钟后提醒";
+"focus.idle" = "空闲多久算休息";
+"focus.next" = "下次休息";
+"focus.nextAt" = "预计 %@ 休息";
+"focus.active" = "正在计时";
+"focus.idleNow" = "空闲恢复中";
+"focus.pending" = "等待活动";
+"focus.tracking" = "仅计时";
+"focus.paused" = "暂停提醒中";
+"focus.delayed" = "已延后";
+"focus.off" = "开启后，根据实际使用情况提醒你休息。";
+"focus.since" = "继续使用时，预计 %@ 提醒";
+"focus.snoozed" = "延后 %ld 次";
+"focus.today" = "今天";
+"focus.day" = "用眼记录";
+"focus.use" = "用眼";
+"focus.details" = "%@ · 用眼 %@ · 满格 %@";
+"focus.scheme" = "休息方案";
+"focus.preset" = "%ld 分钟 / %@";
+"focus.edit" = "自定义…";
+"focus.duration" = "休息 %@";
+"focus.whileIdle" = "检测到活动后继续计时";
+"focus.hint" = "按使用时间估算，离开时会自动恢复。";
+"focus.hourly" = "每小时用眼";
+"focus.previous" = "前一天";
+"focus.nextDay" = "后一天";
+"focus.noRecord" = "当天没有记录";
+"focus.plan25" = "25 分钟 / 5 分钟";
+"focus.preview" = "休息预览";
+"focus.compliance" = "已完成 %ld / %ld";
+"focus.percent" = "疲劳值 %ld%%";
+"app.duplicate" = "月幕或旧版后台锁屏正在运行";
+"app.quitPrior" = "请先从菜单栏退出已打开的版本，再打开月幕。";
+"rules.next" = "显示下次休息时间";

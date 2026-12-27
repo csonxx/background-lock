@@ -1,23 +1,39 @@
-# BackgroundLock
+# Moonveil
 
-[English](README.en.md) · [下载 Mac 版](https://github.com/csonxx/background-lock/raw/refs/heads/main/downloads/BackgroundLock-arm64.zip)（Apple 芯片，macOS 15+）
+**English** · [日本語](README.ja.md) · [ไทย](README.th.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md) · [Русский](README.ru.md)
 
-我想让 Codex 继续干活，自己先去吃个饭。Mac 怎么锁屏？
+[Download for Mac](downloads/Moonveil-arm64.zip) · Apple silicon · macOS 15+
 
-比如让 Codex 用 Computer Use 挨个打开网页，把价格填到 Excel 里。锁屏了，它可能就点不了了。不锁，旁人动下键鼠，又容易打断它。
+I want to grab lunch. Can Codex keep working on my Mac?
 
-所以做了个类似屏保的小工具。屏幕上只留个时钟，把本机的键鼠操作拦下来。Mac 实际没锁，Codex 在后面接着干活。
+Say I’ve asked Codex to open a list of sites with Computer Use and put the prices in Excel. Lock the Mac and Codex might stop clicking. Leave it open and someone can bump the mouse and send the next click to the wrong cell.
 
-![后台锁屏](docs/zh-Hans.png)
+Moonveil puts a clock over the desktop and filters out the local keyboard and mouse. **Your Mac stays unlocked.** Some tools see the clock too, so try it with your setup first.
 
-## 怎么用
+![Moonveil cover controls](docs/en.png)
 
-1. 解压打开，点「输入权限」，给「辅助功能」和「输入监控」授权。
-2. 让 Codex 在空白文档里每 5 秒写一行，持续一分钟。中途点「试用 30 秒」，自己也敲几个字。时间到了，看看文档里是不是只有 Codex 写的。
-3. 没问题就设个 6 到 12 位的数字密码，点「立即遮屏」。回来按一下 Return，看到提示再输密码，最后再按一下 Return。出现安全输入警告时别输密码。
+## Try it for 30 seconds
 
-怕自己出不来，留了个紧急退出。**同时按住 ⌃ ⌥ ⇧ ⌘ 8 秒**。默认开启，别人也能用，可以关掉。真要防人，还是用 Mac 自带的锁屏。
+1. Unzip Moonveil, move it to Applications and open it. Click **Input permissions** and allow **Accessibility** and **Input Monitoring**. The app starts in English. Use the globe at the top right to switch languages.
+2. Ask Codex to add a line to a blank document every five seconds for a minute. Click **Try for 30s**. Type a few letters yourself. When the cover lifts, check that Codex kept adding lines and your letters didn’t get through.
+3. Set a 4–18 character password and click **Cover Now**. When you get back, press Return, wait for the prompt, enter the password and press Return again. If you see a Secure Input warning, don’t type your password.
 
-点「护眼」可以设工作多久、休息多久。遮屏期间不弹提醒。右下角切换中英文。
+English letters, digits, spaces and symbols all work. Passwords are case-sensitive. Use the US keyboard layout to unlock, even if the app behind Moonveil switches input languages.
 
-下载版是本机签名，没做 Apple 公证。想自己编译的话，装好 Xcode，在项目目录跑 `./build-app.sh`，生成的 App 在 `dist/`。
+I left myself a way out. **Hold ⌃ ⌥ ⇧ ⌘ together for 8 seconds.** Anyone can do this. Emergency exit is on by default and you can turn it off. For privacy, use the macOS Lock Screen.
+
+Just need the Mac to stay awake? Choose a duration under **Keep awake**. The default only keeps it awake while covered. Closing the lid or locking the Mac can still interrupt the task.
+
+## Eye breaks
+
+I use Smart for coding and Continuous for videos. Try 20 minutes of work and a 20-second break. In the middle of something? Click **Snooze 5 min**. Reminders stay quiet while the screen is covered.
+
+[Eye timer](docs/eyes-en.png) · [Break reminder](docs/eye-rest-en.png)
+
+## Updating
+
+Quit Moonveil or the older BackgroundLock before opening the new version. Your settings and history carry over. If you use Eye Monitor too, turn on reminders in just one app.
+
+The download hasn’t been notarized by Apple. If both permissions are on but still show as missing after an update, quit Moonveil. In each list, remove the old entry with **−**, then use **+** to add Moonveil from Applications.
+
+[Build from source](BUILD.md)

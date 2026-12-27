@@ -18,11 +18,30 @@ struct EyeSignals {
                           keyboardAge: age([.keyDown, .flagsChanged]), visualChange: visualChange)
     }
 
+    func age(_ rules: EyeRules) -> TimeInterval {
+        min(rules.pointer ? pointerAge : .infinity,
+            rules.keyboard ? keyboardAge : .infinity,
+            rules.screenChanges && visualChange ? 0 : .infinity)
+    }
+
     func used(within interval: Double, rules: EyeRules) -> Bool {
-        rules.mode == .continuous ||
-        (rules.pointer && pointerAge < interval) ||
-        (rules.keyboard && keyboardAge < interval) ||
-        (rules.screenChanges && visualChange)
+        rules.mode == .continuous || age(rules) < interval
+    }
+}
+
+/// Keep short pauses in the same work session. Don't inherit events from before
+/// a break, screen cover, sleep, or a change in detection mode.
+struct ActivityWindow {
+    private var lastInput: Date?
+
+    mutating func working(at date: Date, interval: TimeInterval, input: EyeSignals, rules: EyeRules) -> Bool {
+        guard interval > 0, interval <= 90 else { lastInput = nil; return false }
+        if rules.mode == .continuous { return true }
+        if input.used(within: interval, rules: rules) {
+            lastInput = date.addingTimeInterval(-input.age(rules))
+        }
+        guard let lastInput, lastInput <= date else { return false }
+        return date.timeIntervalSince(lastInput) < Double(rules.idleGrace)
     }
 }
 

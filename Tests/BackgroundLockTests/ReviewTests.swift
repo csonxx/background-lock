@@ -31,10 +31,10 @@ final class ReviewTests: XCTestCase {
         XCTAssertEqual(try key(up: true), .block)
     }
 
-    func testTooManyDigitsCannotBeAcceptedAsAnExactMatch() {
-        var code = UnlockCode(password: Data("111111111111".utf8))
+    func testTooManyCharactersCannotBeAcceptedAsAnExactMatch() {
+        var code = UnlockCode(password: Data(repeating: 49, count: 18))
         _ = code.keyDown(Int64(kVK_Return), now: 0)
-        for _ in 0..<13 { _ = code.keyDown(Int64(kVK_ANSI_1), now: 1) }
+        for _ in 0..<19 { _ = code.keyDown(Int64(kVK_ANSI_1), now: 1) }
         XCTAssertNotEqual(code.keyDown(Int64(kVK_Return), now: 2), .unlocked)
     }
 
@@ -132,17 +132,17 @@ final class ReviewTests: XCTestCase {
         XCTAssertEqual(calls, 2)
     }
 
-    func testOverlongPINCanBeCorrectedAndStillCountsAsFailureWhenSubmitted() {
-        var code = UnlockCode(password: Data("111111111111".utf8))
+    func testOverlongPasswordCanBeCorrectedAndStillCountsAsFailureWhenSubmitted() {
+        var code = UnlockCode(password: Data(repeating: 49, count: 18))
         _ = code.keyDown(Int64(kVK_Return), now: 0)
-        for _ in 0..<14 { _ = code.keyDown(Int64(kVK_ANSI_1), now: 1) }
+        for _ in 0..<20 { _ = code.keyDown(Int64(kVK_ANSI_1), now: 1) }
         XCTAssertEqual(code.feedback(now: 1), .tooLong)
         XCTAssertEqual(code.keyDown(Int64(kVK_Delete), now: 2), .tooLong)
-        XCTAssertEqual(code.keyDown(Int64(kVK_Delete), now: 3), .typing(12))
+        XCTAssertEqual(code.keyDown(Int64(kVK_Delete), now: 3), .typing(18))
         XCTAssertEqual(code.keyDown(Int64(kVK_Return), now: 4), .unlocked)
         _ = code.keyDown(Int64(kVK_Return), now: 5)
         for attempt in 1...5 {
-            for _ in 0..<13 { _ = code.keyDown(Int64(kVK_ANSI_1), now: 6) }
+            for _ in 0..<19 { _ = code.keyDown(Int64(kVK_ANSI_1), now: 6) }
             XCTAssertEqual(code.keyDown(Int64(kVK_Return), now: 6), attempt == 5 ? .wait(30) : .incorrect)
         }
     }

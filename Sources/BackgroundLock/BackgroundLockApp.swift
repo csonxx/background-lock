@@ -8,6 +8,16 @@ import Carbon.HIToolbox
 enum BackgroundLockApp {
     static func main() {
         let application = NSApplication.shared
+        // Older builds share this bundle ID, the password and the same daily records.
+        if let id = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: id)
+            .contains(where: { $0.processIdentifier != getpid() && !$0.isTerminated }) {
+            let alert = NSAlert()
+            alert.messageText = tr("app.duplicate")
+            alert.informativeText = tr("app.quitPrior")
+            alert.runModal()
+            return
+        }
         let delegate = AppDelegate()
         application.setActivationPolicy(.accessory)
         application.delegate = delegate
@@ -26,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var rescue: RescueSwitch?
     private var curtains: [LockCurtain] = []
     private var sleepActivity: NSObjectProtocol?
+    private var wakeTimer: Timer?
     private var healthTimer: Timer?
     private var trialDeadline: TimeInterval?
     private var lastTrial: (reason: String, checks: LocalInputLock.TrialChecks)?
@@ -106,6 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Localization.shared.select(choice)
             window?.title = tr("app.title")
             updateMenu()
+        case .wake(let choice): setWake(choice)
         case .cover: lockDesktop()
         case .trial: tryCurtain()
         case .password: changePassword()
@@ -121,6 +133,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        wakeTimer?.invalidate()
+        if let sleepActivity { ProcessInfo.processInfo.endActivity(sleepActivity) }
         eye.shutdown()
     }
 
@@ -161,11 +175,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if eye.rules.enabled {
                 let session = eye.engine.currentBreak
                 if session == nil {
+                    if eye.rules.mode == .smart && !eye.working && eye.engine.clock.pauseUntil == nil &&
+                        eye.engine.clock.snoozedUntil == nil {
+                        menu.addItem(withTitle: tr("focus.whileIdle"), action: nil, keyEquivalent: "")
+                    } else if let due = eye.engine.nextReminder(eye.rules) {
+                        let label = eye.engine.clock.pauseUntil == nil ? "focus.nextAt" : "eye.until"
+                        let time = MoonlightClock.digits(for: eye.engine.clock.pauseUntil ?? due)
+                        menu.addItem(withTitle: tr(label, time), action: nil, keyEquivalent: "")
+                    }
                     addItem(tr("eye.restMenu", eye.rules.duration), action: #selector(startRest), to: menu)
                     let paused = eye.engine.clock.pauseUntil != nil
                     let item = addItem(paused ? tr("eye.resumeMenu") : tr("eye.pauseMenu"), action: #selector(togglePause), to: menu)
                     item.isEnabled = eye.rules.reminders
                 } else if eye.rules.skip == .button {
+                    if eye.engine.canSnooze(eye.rules) {
+                        addItem(tr("focus.later"), action: #selector(delayRest), to: menu)
+                    }
                     addItem(tr("eye.skipMenu"), action: #selector(skipRest), to: menu)
                 }
             }
@@ -180,6 +205,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
             menu.addItem(.separator())
+            let wakeMenu = NSMenu()
+            for choice in WakeChoice.allCases {
+                let item = addItem(choice.label, action: #selector(chooseWake(_:)), to: wakeMenu)
+                item.tag = choice.rawValue
+                item.state = controls.wake == choice ? .on : .off
+            }
+            let wakeItem = menu.addItem(withTitle: tr("wake.title"), action: nil, keyEquivalent: "")
+            wakeItem.submenu = wakeMenu
             addItem(tr("cover.idleMenu"), action: #selector(toggleIdle), to: menu)
                 .state = idlePassword == nil ? .off : .on
             addItem(tr("cover.softwareMenu"), action: #selector(toggleCompatibility), to: menu)
@@ -198,6 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openCoverControls() { controls.eye.page = .cover; showControlPanel() }
     @objc private func openEyes() { eye.page = .today; showControlPanel() }
     @objc private func startRest() { eye.restNow() }
+    @objc private func delayRest() { eye.snooze() }
     @objc private func skipRest() { eye.skip() }
     @objc private func togglePause() { eye.pause(minutes: eye.engine.clock.pauseUntil == nil ? 30 : nil) }
 
@@ -208,6 +242,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let visible = rules.enabled && !hidden
         if visible {
             if rules.barFatigue { parts.append("\(engine.percent)%") }
+            if rules.barNext == true {
+                if let session = engine.currentBreak {
+                    parts.append("☕︎ " + MoonlightClock.digits(for: session.end))
+                } else if let until = engine.clock.pauseUntil {
+                    parts.append("Ⅱ " + MoonlightClock.digits(for: until))
+                } else if let due = engine.nextReminder(rules) {
+                    let active = rules.mode == .continuous || eye.working || engine.clock.snoozedUntil != nil
+                    parts.append(active ? "◷ " + MoonlightClock.digits(for: due) : "◷ —")
+                }
+            }
             if rules.barUsage { parts.append(EyeTime.short(engine.day.usage)) }
             if rules.barCount { parts.append(tr("eye.count", engine.day.reminders)) }
             statusItem.button?.toolTip = tr("eye.status", engine.percent, EyeTime.short(engine.day.usage))
@@ -255,7 +299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func suspendInput() {
-        // Uptime pauses during sleep. A pending PIN or key release must not survive it.
+        // Uptime pauses during sleep. A pending password or key release must not survive it.
         lock?.interruptEntry()
         pauseIdleTimer()
     }
@@ -348,10 +392,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if allowRescue || trial {
             rescue = RescueSwitch(allowChord: allowRescue, trialDeadline: trialDeadline)
         }
-        sleepActivity = ProcessInfo.processInfo.beginActivity(
-            options: [.idleSystemSleepDisabled, .idleDisplaySleepDisabled],
-            reason: tr("app.activity")
-        )
+        reconcileSleep()
         screensChanged()
         updateMenu()
         let timer = Timer(timeInterval: 0.5, target: self, selector: #selector(checkTap), userInfo: nil, repeats: true)
@@ -404,11 +445,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rescue?.stop()
         rescue = nil
         trialDeadline = nil
-        if let sleepActivity { ProcessInfo.processInfo.endActivity(sleepActivity) }
-        sleepActivity = nil
+        reconcileSleep()
         eye.setAway(.cover, false)
         updateMenu()
         scheduleIdleTimer()
+    }
+
+    @objc private func chooseWake(_ sender: NSMenuItem) {
+        if let choice = WakeChoice(rawValue: sender.tag) { setWake(choice) }
+    }
+
+    private func setWake(_ choice: WakeChoice) {
+        wakeTimer?.invalidate()
+        wakeTimer = nil
+        controls.wake = choice
+        controls.wakeUntil = choice.deadline(from: Date())
+        if let end = controls.wakeUntil {
+            let timer = Timer(fireAt: end, interval: 0, target: self, selector: #selector(expireWake),
+                              userInfo: nil, repeats: false)
+            RunLoop.main.add(timer, forMode: .common)
+            wakeTimer = timer
+        }
+        reconcileSleep()
+        updateMenu()
+    }
+
+    @objc private func expireWake() { setWake(.cover) }
+
+    private func reconcileSleep() {
+        // An independent timer must neither dismiss the cover nor cancel its assertion.
+        let needed = controls.wake.keepsAwake(covered: lock != nil)
+        if needed && sleepActivity == nil {
+            sleepActivity = ProcessInfo.processInfo.beginActivity(
+                options: [.idleSystemSleepDisabled, .idleDisplaySleepDisabled], reason: tr("app.activity")
+            )
+        } else if !needed, let sleepActivity {
+            ProcessInfo.processInfo.endActivity(sleepActivity)
+            self.sleepActivity = nil
+        }
     }
 
     @objc private func changePassword() {

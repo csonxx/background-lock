@@ -6,6 +6,7 @@ struct EyeRestView: View {
     let rules: EyeRules
     let usage: Int
     let image: NSImage?
+    var snooze: (() -> Void)? = nil
     let skip: (Int?) -> Void
     @State private var challenge = false
     @State private var incorrect = false
@@ -27,8 +28,14 @@ struct EyeRestView: View {
                     .font(.system(size: mini ? 12 : 17, weight: .medium))
                     .opacity(0.85)
                 TimelineView(.periodic(from: session.start, by: 1)) { context in
-                    Text(EyeTime.countdown(session.remaining(context.date)))
-                        .font(.system(size: mini ? 42 : 102, weight: .light, design: .rounded)).monospacedDigit()
+                    let remaining = session.remaining(context.date)
+                    let fraction = Double(remaining) / max(1, session.end.timeIntervalSince(session.start))
+                    VStack(spacing: mini ? 6 : 14) {
+                        Text(EyeTime.countdown(remaining))
+                            .font(.system(size: mini ? 46 : 112, weight: .light, design: .rounded)).monospacedDigit()
+                        ProgressView(value: min(1, fraction)).progressViewStyle(.linear)
+                            .frame(width: mini ? 148 : 310).tint(light ? .teal : .mint)
+                    }
                 }
                 Text(rules.reminder)
                     .font(.system(size: mini ? 16 : 26, weight: .medium))
@@ -51,9 +58,14 @@ struct EyeRestView: View {
                         }
                         .controlSize(.small)
                     } else {
-                        Button(rules.skip == .button ? tr("eye.skip") : tr("rules.challenge")) {
-                            if rules.skip == .challenge { challenge = true } else { skip(nil) }
-                        }
+                        HStack(spacing: 12) {
+                            if let snooze, rules.skip == .button {
+                                Button(tr("focus.later"), action: snooze)
+                            }
+                            Button(rules.skip == .button ? tr("eye.skip") : tr("rules.challenge")) {
+                                if rules.skip == .challenge { challenge = true } else { skip(nil) }
+                            }
+                        }.controlSize(mini ? .regular : .large)
                     }
                 }
             }
@@ -125,17 +137,17 @@ final class EyeReminders: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func show(_ session: EyeBreak, rules: EyeRules, artwork: Artwork, photo: NSImage?,
-              usage: Int, skip: @escaping (Int?) -> Void) {
+              usage: Int, snooze: (() -> Void)?, skip: @escaping (Int?) -> Void) {
         clear()
         let mini = session.style == .mini
         let screens = !mini && rules.allDisplays ? NSScreen.screens : [NSScreen.main].compactMap { $0 }
         for screen in screens {
             let area = screen.visibleFrame
-            let width = min(344, area.width)
-            let frame = mini ? NSRect(x: area.midX - width / 2, y: area.maxY - 248, width: width, height: 232)
+            let width = min(368, area.width)
+            let frame = mini ? NSRect(x: area.midX - width / 2, y: area.maxY - 276, width: width, height: 260)
                              : screen.frame
             let image = rules.theme == .photo ? photo : frame.width >= frame.height ? artwork.landscape : artwork.portrait
-            let view = EyeRestView(session: session, rules: rules, usage: usage, image: image, skip: skip)
+            let view = EyeRestView(session: session, rules: rules, usage: usage, image: image, snooze: snooze, skip: skip)
             panels.append(panel(view, frame: frame, compact: mini))
         }
     }

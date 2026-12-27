@@ -1,8 +1,38 @@
 import SwiftUI
 
+enum WakeChoice: Int, CaseIterable {
+    case cover = 0, halfHour = 30, hour = 60, twoHours = 120, fourHours = 240, eightHours = 480, untilQuit = -1
+
+    func deadline(from start: Date) -> Date? {
+        rawValue > 0 ? start.addingTimeInterval(Double(rawValue * 60)) : nil
+    }
+
+    func keepsAwake(covered: Bool) -> Bool { covered || self != .cover }
+
+    @MainActor var label: String {
+        switch self {
+        case .cover: return tr("wake.cover")
+        case .untilQuit: return tr("wake.quit")
+        case .halfHour: return tr("eye.halfHour")
+        default: return tr("eye.hours", rawValue / 60)
+        }
+    }
+}
+
+enum Veil {
+    static let accent = Color(red: 0.45, green: 0.92, blue: 0.83)
+    static let background = Color(red: 0.046, green: 0.087, blue: 0.123)
+    static let dim = Color(red: 0.64, green: 0.72, blue: 0.77)
+    static let surface = Color(red: 0.085, green: 0.139, blue: 0.179)
+}
+
 @MainActor @Observable
 final class ControlState {
-    let eye = EyeMonitor()
+    let eye: EyeMonitor
+    init(eye: EyeMonitor) { self.eye = eye }
+    convenience init() { self.init(eye: EyeMonitor()) }
+    var wake = WakeChoice.cover
+    var wakeUntil: Date?
     var idle = false
     var compatibility = false
     var rescue = true
@@ -19,150 +49,177 @@ final class ControlState {
 
 enum ControlAction {
     case cover, trial, password, permissions, idle, compatibility, rescue, background, quit
-    case language(LanguageChoice)
+    case language(LanguageChoice), wake(WakeChoice)
 }
 
 struct ControlPanel: View {
     let state: ControlState
     let artwork: Artwork
     let perform: (ControlAction) -> Void
-
     @State private var showHelp = false
     @State private var showPermissions = false
     @State private var showResult = false
 
-    private let blue = Color(red: 0.48, green: 0.76, blue: 1)
-    private let muted = Color(red: 0.72, green: 0.77, blue: 0.86)
+    private let muted = Veil.dim
+    private var eye: EyeMonitor { state.eye }
 
     var body: some View {
-        if state.eye.page == .cover {
-            coverPanel
-        } else {
-            EyeDashboard(monitor: state.eye, artwork: artwork)
+        VStack(spacing: 0) {
+            header
+            if eye.page == .cover { coverPanel }
+            else { EyeDashboard(monitor: eye, artwork: artwork) }
         }
-    }
-
-    private var coverPanel: some View {
-        HStack(spacing: 0) {
-            preview.frame(width: 310)
-                .overlay(alignment: .topTrailing) {
-                    Button { state.eye.page = .today } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "eye")
-                            Text(state.eye.rules.enabled ? tr("eye.percent", state.eye.engine.percent) : tr("eye.title"))
-                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
-                        }
-                        .foregroundStyle(.white).font(.system(size: 13, weight: .medium))
-                        .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(.white.opacity(0.13), in: Capsule())
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.2)))
-                    }
-                    .padding(.trailing, 18).padding(.top, 26)
-                }
-            VStack(spacing: 0) {
-                header
-                actions.padding(.vertical, 22)
-                group {
-                    row("lock", tr("pin.name"), tr("pin.action"), color: blue) { perform(.password) }
-                    divider
-                    row("hand.raised", tr("permissions.title"), state.permissionLabel,
-                        color: state.accessibility && state.monitoring ? .mint : .orange) {
-                        showPermissions.toggle()
-                    }
-                    .popover(isPresented: $showPermissions) { permissionDetails }
-                }
-                .padding(.bottom, 15)
-                group {
-                    setting("clock", tr("cover.idle"), state.idle, .idle)
-                        .help(tr("cover.session"))
-                    divider
-                    setting("square.3.layers.3d", tr("cover.software"), state.compatibility, .compatibility,
-                            note: state.compatibility ? tr("cover.softwareNote") : nil)
-                        .help(tr("cover.softwareHelp"))
-                    divider
-                    setting("exclamationmark.triangle", tr("cover.rescue"), state.rescue, .rescue,
-                            note: state.rescue ? tr("cover.rescueOn") : tr("cover.rescueOff"))
-                }
-                Spacer(minLength: 16)
-                footer
-            }
-            .padding(.horizontal, 28).padding(.top, 30).padding(.bottom, 25)
-            .frame(maxWidth: .infinity)
-            .background(LinearGradient(colors: [
-                Color(red: 0.095, green: 0.134, blue: 0.217),
-                Color(red: 0.06, green: 0.09, blue: 0.153)
-            ], startPoint: .topLeading, endPoint: .bottomTrailing))
-        }
-        .foregroundStyle(.white)
-        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Veil.background)
+        .tint(Veil.accent)
         .environment(\.colorScheme, .dark)
+        .environment(\.locale, Localization.shared.locale)
         .ignoresSafeArea()
     }
 
-    private var preview: some View {
-        TimelineView(.everyMinute) { context in
-            MoonlightClock(date: context.date, artwork: artwork, black: state.black, preview: true)
-        }
-        .overlay(alignment: .bottom) {
-            Menu {
-                Button { if state.black { perform(.background) } } label: {
-                    Label(tr("cover.lake"), systemImage: state.black ? "moon.stars" : "checkmark")
-                }
-                Button { if !state.black { perform(.background) } } label: {
-                    Label(tr("cover.black"), systemImage: state.black ? "checkmark" : "circle.fill")
-                }
-            } label: {
-                Label(state.black ? tr("cover.black") : tr("cover.lake"),
-                      systemImage: state.black ? "circle.lefthalf.filled" : "moon.stars")
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
-            .padding(.leading, 12).padding(.trailing, 8).padding(.vertical, 7)
-            .background(.white.opacity(0.10), in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.2)).allowsHitTesting(false))
-            .help(tr("cover.style"))
-            .padding(.bottom, 27)
-        }
-    }
-
     private var header: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 10) {
-                if let icon = artwork.icon {
-                    Image(nsImage: icon).resizable().frame(width: 48, height: 48)
-                        .padding(.leading, -4).accessibilityHidden(true)
+        HStack(spacing: 0) {
+            if let image = artwork.icon {
+                Image(nsImage: image).resizable().frame(width: 41, height: 41)
+            }
+            Text(tr("app.title")).font(.system(size: 19, weight: .semibold)).padding(.leading, 6)
+            Spacer()
+            HStack(spacing: 4) {
+                tab(.cover, "moon.stars", "nav.cover")
+                tab(.today, "eye", "eye.title")
+                tab(.history, "chart.bar", "eye.trends")
+                tab(.rules, "slider.horizontal.3", "eye.settings")
+            }
+            Spacer()
+            utilityMenu
+        }
+        .padding(.horizontal, 26).padding(.top, 26).padding(.bottom, 17)
+        .buttonStyle(.plain)
+    }
+
+    private func tab(_ page: EyeMonitor.Page, _ symbol: String, _ title: String) -> some View {
+        let selected = eye.page == page
+        return Button { eye.page = page } label: {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 14))
+                Text(tr(title)).font(.system(size: 13, weight: selected ? .semibold : .medium))
+            }
+            .foregroundStyle(selected ? Veil.accent : muted)
+            .padding(.horizontal, 14).frame(height: 34)
+            .background(selected ? Veil.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var coverPanel: some View {
+        VStack(spacing: 21) {
+            preview
+            HStack(alignment: .top, spacing: 20) {
+                group("nav.access") {
+                    row("key", tr("pin.name"), tr("pin.action"), color: Veil.accent) { perform(.password) }
+                    divider
+                    row("hand.raised", tr("permissions.title"), state.permissionLabel,
+                        color: state.accessibility && state.monitoring ? Veil.accent : .orange) {
+                        showPermissions.toggle()
+                    }
+                    .popover(isPresented: $showPermissions) { permissionDetails }
+                    divider
+                    setting("lifepreserver", tr("cover.rescue"), state.rescue, .rescue,
+                            note: state.rescue ? tr("cover.rescueOn") : tr("cover.rescueOff"))
                 }
-                Text(tr("app.title")).font(.system(size: 25, weight: .semibold))
+                group("nav.behavior") {
+                    HStack {
+                        itemTitle("cup.and.saucer", tr("wake.title"))
+                        Menu {
+                            Picker(tr("wake.title"), selection: Binding(get: { state.wake }, set: { perform(.wake($0)) })) {
+                                ForEach(WakeChoice.allCases, id: \.self) { choice in
+                                    Text(choice.label).tag(choice)
+                                }
+                            }.pickerStyle(.inline)
+                        } label: {
+                            Text(state.wakeUntil.map { tr("wake.until", MoonlightClock.digits(for: $0)) }
+                                 ?? state.wake.label)
+                        }.menuStyle(.borderlessButton).fixedSize().foregroundStyle(Veil.accent)
+                    }.padding(.horizontal, 17).frame(height: 52)
+                    divider
+                    setting("timer", tr("cover.idle"), state.idle, .idle)
+                        .help(tr("cover.session"))
+                    divider
+                    setting("square.3.layers.3d", tr("cover.software"), state.compatibility, .compatibility,
+                            note: state.compatibility ? tr("cover.softwareNote") : tr("cover.codex"))
+                        .help(tr("cover.softwareHelp"))
+                }
+            }
+            HStack {
+                Label(tr("app.subtitle"), systemImage: "info.circle")
                 Spacer()
-                HStack(spacing: 7) {
-                    Circle().fill(state.idle ? .mint : muted.opacity(0.65)).frame(width: 8, height: 8)
-                    Text(state.idle ? tr("app.idle") : tr("app.ready"))
-                        .font(.system(size: 13, weight: .medium)).foregroundStyle(muted)
+                if let result = state.trialResult {
+                    Button(tr("trial.result")) { showResult.toggle() }.foregroundStyle(Veil.accent)
+                        .popover(isPresented: $showResult) { Text(result).lineSpacing(5).padding(20) }
                 }
-            }
-            Text(tr("app.subtitle"))
-                .foregroundStyle(muted).font(.system(size: 14))
+                Button(tr("app.quitButton")) { perform(.quit) }.padding(.leading, 16)
+            }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(muted)
         }
+        .padding(.horizontal, 26).padding(.bottom, 21)
+        .buttonStyle(.plain)
     }
 
-    private var actions: some View {
-        HStack(spacing: 12) {
-            Button { perform(.cover) } label: {
-                Label(tr("cover.start"), systemImage: "lock.fill")
+    private var preview: some View {
+        ZStack(alignment: .leading) {
+            Color.black.overlay {
+                if !state.black, let image = artwork.landscape {
+                    // Clipping draws only the preview, but the scaled image extends over the tabs.
+                    Image(nsImage: image).resizable().scaledToFill()
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }.clipped()
+            if !state.black {
+                LinearGradient(colors: [.black.opacity(0.62), .black.opacity(0.10), .clear],
+                               startPoint: .leading, endPoint: .trailing)
             }
-            .buttonStyle(ActionStyle(primary: true))
-            Button { perform(.trial) } label: {
-                Label(tr("trial.start"), systemImage: "timer")
-            }
-            .buttonStyle(ActionStyle(primary: false))
-            .frame(width: 164)
+            VStack(alignment: .leading, spacing: 0) {
+                TimelineView(.everyMinute) { context in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(context.date.formatted(.dateTime.month(.wide).day().weekday(.wide)
+                            .locale(Localization.shared.locale)))
+                            .font(.system(size: 16, weight: .medium)).padding(.leading, 4)
+                        Text(MoonlightClock.digits(for: context.date))
+                            .font(.system(size: 83, weight: .thin)).monospacedDigit().tracking(-2)
+                    }.shadow(color: .black.opacity(0.25), radius: 6)
+                }
+                Spacer(minLength: 16)
+                HStack(spacing: 12) {
+                    Button { perform(.cover) } label: {
+                        Label(tr("cover.start"), systemImage: "moon.stars.fill")
+                    }.buttonStyle(ActionStyle(primary: true)).frame(width: 166)
+                    Button { perform(.trial) } label: {
+                        Label(tr("trial.start"), systemImage: "timer")
+                    }.buttonStyle(ActionStyle(primary: false)).frame(width: 148)
+                    Spacer()
+                    Menu {
+                        Button(tr("cover.lake")) { if state.black { perform(.background) } }
+                        Button(tr("cover.black")) { if !state.black { perform(.background) } }
+                    } label: {
+                        Label(state.black ? tr("cover.black") : tr("cover.lake"), systemImage: "photo")
+                    }
+                    .menuStyle(.borderlessButton).fixedSize().padding(10)
+                    .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+                    .help(tr("cover.style"))
+                }
+            }.padding(.horizontal, 30).padding(.vertical, 28)
         }
-        .labelStyle(.titleAndIcon)
+        .foregroundStyle(.white)
+        .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 21).strokeBorder(.white.opacity(0.11)))
     }
 
-    private func group<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(spacing: 0, content: content)
-            .background(.white.opacity(0.056), in: RoundedRectangle(cornerRadius: 13))
-            .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(.white.opacity(0.11)).allowsHitTesting(false))
+    @ViewBuilder private func group<Content: View>(_ name: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 11) {
+            Text(tr(name)).font(.system(size: 15, weight: .semibold)).padding(.leading, 3)
+            VStack(spacing: 0, content: content)
+                .frame(maxWidth: .infinity).eyeCard()
+        }
     }
 
     private var divider: some View {
@@ -170,11 +227,11 @@ struct ControlPanel: View {
     }
 
     private func itemTitle(_ icon: String, _ title: String, note: String? = nil) -> some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             Image(systemName: icon).font(.system(size: 17)).foregroundStyle(muted)
                 .frame(width: 21).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 15))
+                Text(title).font(.system(size: 14, weight: .medium))
                 if let note {
                     Text(note).font(.system(size: 12)).foregroundStyle(muted)
                 }
@@ -192,7 +249,7 @@ struct ControlPanel: View {
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(color)
             }
-            .padding(.horizontal, 17).frame(height: 48).contentShape(Rectangle())
+            .padding(.horizontal, 17).frame(height: 52).contentShape(Rectangle())
         }
     }
 
@@ -204,15 +261,15 @@ struct ControlPanel: View {
             itemTitle(icon, title, note: note)
         }
         .toggleStyle(.switch)
-        .tint(.blue)
+        .tint(Veil.accent)
         .padding(.horizontal, 17)
-        .frame(height: note == nil ? 48 : 64)
+        .frame(height: note == nil ? 52 : 70)
     }
 
-    private var footer: some View {
+    private var utilityMenu: some View {
         HStack(spacing: 14) {
             Button { showHelp.toggle() } label: {
-                Label(tr("help.title"), systemImage: "questionmark.circle")
+                Image(systemName: "questionmark.circle").font(.system(size: 17)).accessibilityLabel(tr("help.title"))
             }
             .popover(isPresented: $showHelp) {
                 VStack(alignment: .leading, spacing: 12) {
@@ -224,32 +281,22 @@ struct ControlPanel: View {
                 }
                 .frame(width: 290, alignment: .leading).padding(20)
             }
-            if let result = state.trialResult {
-                Button { showResult.toggle() } label: {
-                    Label(tr("trial.result"), systemImage: "list.bullet.clipboard")
-                }
-                .popover(isPresented: $showResult) {
-                    Text(result).lineSpacing(5).padding(20)
-                }
-            }
-            Spacer(minLength: 0)
             Menu {
                 Picker(tr("language.title"), selection: Binding(
                     get: { Localization.shared.choice },
                     set: { perform(.language($0)) }
                 )) {
-                    Text(tr("language.system")).tag(LanguageChoice.system)
-                    Text(verbatim: "简体中文").tag(LanguageChoice.chinese)
-                    Text(verbatim: "English").tag(LanguageChoice.english)
+                    ForEach(LanguageChoice.allCases, id: \.self) { language in
+                        Text(verbatim: language.name).tag(language)
+                    }
                 }.pickerStyle(.inline)
             } label: {
-                Label(Localization.shared.isChinese ? "中文" : "English", systemImage: "globe")
+                Label(Localization.shared.active.name, systemImage: "globe")
             }
             .menuStyle(.borderlessButton).fixedSize()
-            Button(tr("app.quitButton")) { perform(.quit) }.foregroundStyle(muted)
         }
         .labelStyle(.titleAndIcon)
-        .foregroundStyle(blue).font(.system(size: 13))
+        .foregroundStyle(muted).font(.system(size: 13))
     }
 
     private var permissionDetails: some View {
@@ -265,9 +312,10 @@ struct ControlPanel: View {
                         .foregroundStyle(granted ? Color.mint : .orange)
                 }
             }
-            Text(tr("permissions.body"))
-                .foregroundStyle(.secondary)
             if !state.accessibility || !state.monitoring {
+                Text(tr("permissions.body"))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button(tr("permissions.request")) {
                     showPermissions = false
                     perform(.permissions)
@@ -284,12 +332,12 @@ struct ActionStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let colors = primary
-            ? [Color(red: 0.20, green: 0.55, blue: 1), Color(red: 0.02, green: 0.36, blue: 0.97)]
-            : [Color.white.opacity(0.12), Color.white.opacity(0.065)]
+            ? [Veil.accent, Color(red: 0.29, green: 0.83, blue: 0.74)]
+            : [Color(red: 0.15, green: 0.22, blue: 0.28), Veil.surface]
         configuration.label
-            .font(.system(size: primary ? 17 : 15, weight: primary ? .semibold : .medium))
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 46)
+            .font(.system(size: primary ? 15 : 14, weight: primary ? .semibold : .medium))
+            .foregroundStyle(primary ? Veil.background : .white)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .background(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom),
                         in: RoundedRectangle(cornerRadius: 11))
             .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(.white.opacity(0.18)))
@@ -301,7 +349,7 @@ struct ActionStyle: ButtonStyle {
 extension ControlPanel {
     func makeWindow() -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 800, height: 554),
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 628),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered, defer: false
         )

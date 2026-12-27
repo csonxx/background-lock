@@ -43,6 +43,28 @@ final class InputFilterTests: XCTestCase {
         XCTAssertEqual(input.trialChecks?.keyboard, true)
     }
 
+    func testMixedPasswordFromPhysicalKeysOnly() async throws {
+        let policy = LocalInputLock.InputPolicy(allowOtherSoftware: false, codexPIDs: [codex])
+        let input = LocalInputLock(password: Data("aZ-9_+@1!bcDeFgH2*".utf8), policy: policy, trial: false) { _ in }
+        let enter = try keyboard(kVK_Return)
+        XCTAssertEqual(input.filter(.keyDown, enter, secureInput: false), .update(.typing(0)))
+        let keys: [(Int, CGEventFlags)] = [
+            (kVK_ANSI_A, []), (kVK_ANSI_Z, .maskShift), (kVK_ANSI_Minus, []), (kVK_ANSI_Keypad9, []),
+            (kVK_ANSI_Minus, .maskShift), (kVK_ANSI_Equal, .maskShift), (kVK_ANSI_2, .maskShift),
+            (kVK_ANSI_1, []), (kVK_ANSI_1, .maskShift), (kVK_ANSI_B, []), (kVK_ANSI_C, []),
+            (kVK_ANSI_D, .maskAlphaShift), (kVK_ANSI_E, []), (kVK_ANSI_F, .maskShift),
+            (kVK_ANSI_G, []), (kVK_ANSI_H, .maskShift), (kVK_ANSI_2, []), (kVK_ANSI_KeypadMultiply, [])
+        ]
+        for (index, pair) in keys.enumerated() {
+            let event = try keyboard(pair.0)
+            event.flags = pair.1
+            XCTAssertEqual(input.filter(.keyDown, try keyboard(kVK_ANSI_A, from: codex), secureInput: false), .pass)
+            XCTAssertEqual(input.filter(.keyDown, event, secureInput: false), .update(.typing(index + 1)))
+        }
+        XCTAssertEqual(input.filter(.keyDown, enter, secureInput: false), .update(.releasing))
+        XCTAssertEqual(input.filter(.keyUp, enter, secureInput: false), .update(.unlocked))
+    }
+
     func testPartialOrListenOnlyTapDoesNotQualifyForCover() async {
         var info = CGEventTapInformation()
         info.tappingProcess = getpid()

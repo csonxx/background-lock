@@ -12,7 +12,7 @@ struct EyeSummary: Identifiable {
         id = day.start
         usage = day.usage
         peak = day.peak
-        popups = day.popups
+        popups = day.countedBreaks
         completed = day.completed
         reminders = day.reminders
     }
@@ -63,6 +63,7 @@ struct EyeHistory {
             guard old.usage <= day.usage, old.peak <= day.peak,
                   old.reminders <= day.reminders, old.popups <= day.popups,
                   old.completed <= day.completed, old.skipped <= day.skipped,
+                  (old.deferred ?? 0) <= (day.deferred ?? 0),
                   old.alertedHours.isSubset(of: day.alertedHours),
                   old.minutes.allSatisfy({ key, prior in
                       guard let sample = day.minutes[key] else { return false }
@@ -87,7 +88,8 @@ struct EyeHistory {
               (0...value.usage).contains(value.peak), (0...1_000_000).contains(value.reminders),
               (0...value.reminders).contains(value.popups),
               (0...value.popups).contains(value.completed), (0...value.popups).contains(value.skipped),
-              value.completed + value.skipped <= value.popups,
+              (0...value.popups).contains(value.deferred ?? 0),
+              value.completed + value.skipped <= value.countedBreaks,
               value.minutes.allSatisfy({ key, sample in
                   (0..<172800).contains(Double(key) * 60 - start.timeIntervalSince1970) &&
                       (0...60).contains(sample.use) && (0...sample.use).contains(sample.peak) &&

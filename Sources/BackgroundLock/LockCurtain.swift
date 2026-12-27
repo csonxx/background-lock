@@ -53,6 +53,7 @@ struct CurtainContent: View {
                     }
                     if !prompt.dots.isEmpty {
                         Text(prompt.dots).font(.system(size: 22, design: .monospaced)).tracking(3)
+                            .lineLimit(1).minimumScaleFactor(0.6)
                     }
                     Label(prompt.message, systemImage: prompt.warning ? "exclamationmark.triangle.fill" : "lock.fill")
                         .font(.system(size: 16, weight: .medium))

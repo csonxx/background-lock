@@ -1,15 +1,46 @@
 import Foundation
 import Observation
 
-enum LanguageChoice: String {
-    case system, chinese, english
+enum LanguageChoice: String, CaseIterable {
+    // Keep the original raw values for existing preferences.
+    case english, japanese, thai, chinese, traditionalChinese, russian, system
+
+    static let supported = allCases.filter { $0 != .system }
+
+    var tag: String {
+        switch self {
+        case .english: "en"
+        case .japanese: "ja"
+        case .thai: "th"
+        case .chinese: "zh-Hans"
+        case .traditionalChinese: "zh-Hant"
+        case .russian: "ru"
+        case .system: preconditionFailure("Resolve the system language before loading resources")
+        }
+    }
+
+    @MainActor var name: String {
+        switch self {
+        case .english: "English"
+        case .japanese: "日本語"
+        case .thai: "ไทย"
+        case .chinese: "简体中文"
+        case .traditionalChinese: "繁體中文"
+        case .russian: "Русский"
+        case .system: tr("language.system")
+        }
+    }
 
     func resolve(preferred: [String]) -> LanguageChoice {
-        if self != .system { return self }
+        guard self == .system else { return self }
         for tag in preferred {
-            switch Locale.Language(identifier: tag).languageCode?.identifier {
-            case "zh": return .chinese
+            let language = Locale.Language(identifier: tag)
+            switch language.languageCode?.identifier {
+            case "zh": return language.script?.identifier == "Hant" ? .traditionalChinese : .chinese
             case "en": return .english
+            case "ja": return .japanese
+            case "th": return .thai
+            case "ru": return .russian
             default: continue
             }
         }
@@ -24,16 +55,21 @@ final class Localization {
 
     private(set) var choice: LanguageChoice
     private let systemLanguage: LanguageChoice
-    private let english: Bundle
-    private let chinese: Bundle
+    private let bundles: [LanguageChoice: Bundle]
 
-    var isChinese: Bool { (choice == .system ? systemLanguage : choice) == .chinese }
-    var locale: Locale { Locale(identifier: isChinese ? "zh_CN" : "en_US") }
+    var active: LanguageChoice { choice == .system ? systemLanguage : choice }
+    var locale: Locale { Locale(identifier: active.tag) }
+    var listSeparator: String {
+        switch active {
+        case .chinese, .traditionalChinese, .japanese: "、"
+        default: ", "
+        }
+    }
 
     // Finder uses the app's InfoPlist.strings. SwiftPM tests use the resource bundle.
     init(defaults: UserDefaults = .standard, preferred: [String] = Locale.preferredLanguages,
          bundle: Bundle = .main) {
-        choice = LanguageChoice(rawValue: defaults.string(forKey: Self.preference) ?? "") ?? .system
+        choice = LanguageChoice(rawValue: defaults.string(forKey: Self.preference) ?? "") ?? .english
         systemLanguage = LanguageChoice.system.resolve(preferred: preferred)
         let resources = bundle.bundleIdentifier == "local.backgroundlock" ? bundle : Bundle.module
         func localizedBundle(_ name: String) -> Bundle {
@@ -44,8 +80,7 @@ final class Localization {
             }
             return resources
         }
-        english = localizedBundle("en")
-        chinese = localizedBundle("zh-Hans")
+        bundles = Dictionary(uniqueKeysWithValues: LanguageChoice.supported.map { ($0, localizedBundle($0.tag)) })
     }
 
     func select(_ choice: LanguageChoice, defaults: UserDefaults? = .standard) {
@@ -54,8 +89,9 @@ final class Localization {
     }
 
     func text(_ key: String) -> String {
-        let bundle = isChinese ? chinese : english
-        return bundle.localizedString(forKey: key, value: nil, table: nil)
+        let fallback = bundles[.english]?.localizedString(forKey: key, value: nil, table: nil) ?? key
+        guard active != .english else { return fallback }
+        return bundles[active]?.localizedString(forKey: key, value: fallback, table: nil) ?? fallback
     }
 }
 

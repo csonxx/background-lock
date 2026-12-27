@@ -6,7 +6,14 @@ final class LocalizationTests: XCTestCase {
     func testLanguageOrderAndFallback() {
         XCTAssertEqual(LanguageChoice.system.resolve(preferred: ["zh-Hans-CN", "en"]), .chinese)
         XCTAssertEqual(LanguageChoice.system.resolve(preferred: ["en-GB", "zh"]), .english)
-        XCTAssertEqual(LanguageChoice.system.resolve(preferred: ["fr", "zh-Hant"]), .chinese)
+        XCTAssertEqual(LanguageChoice.system.resolve(preferred: ["fr", "zh-Hant"]), .traditionalChinese)
+        for tag in ["zh-TW", "zh_HK", "zh-MO", "zh-Hant-CN"] {
+            XCTAssertEqual(LanguageChoice.system.resolve(preferred: [tag]), .traditionalChinese, tag)
+        }
+        XCTAssertEqual(LanguageChoice.system.resolve(preferred: ["zh-Hans-TW"]), .chinese)
+        XCTAssertEqual(LanguageChoice.system.resolve(preferred: ["ja-JP"]), .japanese)
+        XCTAssertEqual(LanguageChoice.system.resolve(preferred: ["th-TH"]), .thai)
+        XCTAssertEqual(LanguageChoice.system.resolve(preferred: ["ru-RU"]), .russian)
         XCTAssertEqual(LanguageChoice.system.resolve(preferred: ["de-DE"]), .english)
         XCTAssertEqual(LanguageChoice.english.resolve(preferred: ["zh"]), .english)
     }
@@ -16,12 +23,20 @@ final class LocalizationTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let initial = Localization(defaults: defaults, preferred: ["zh-CN"])
-        XCTAssertEqual(initial.text("cover.start"), "立即遮屏")
-        initial.select(.english, defaults: defaults)
+        XCTAssertEqual(initial.choice, .english)
+        XCTAssertEqual(initial.text("cover.start"), "Cover Now")
+        for choice in LanguageChoice.supported {
+            initial.select(choice, defaults: defaults)
+            let restored = Localization(defaults: defaults, preferred: ["zh-CN"])
+            XCTAssertEqual(restored.active, choice)
+            XCTAssertEqual(restored.locale.identifier, choice.tag)
+        }
+        defaults.set("unknown", forKey: "interfaceLanguage")
         let reopened = Localization(defaults: defaults, preferred: ["zh-CN"])
         XCTAssertEqual(reopened.text("cover.start"), "Cover Now")
         reopened.select(.system, defaults: defaults)
         XCTAssertEqual(reopened.text("cover.start"), "立即遮屏")
+        XCTAssertEqual(Localization(defaults: defaults, preferred: ["th-TH"]).active, .thai)
     }
 
     @MainActor func testEnglishPromptsAndCustomBreakTextSurviveSwitch() async {
@@ -32,7 +47,7 @@ final class LocalizationTests: XCTestCase {
         func prompt(_ feedback: UnlockCode.Feedback, trial: Int? = nil, secure: Bool = false) -> String {
             CurtainPrompt(feedback: feedback, secureInput: secure, trialSeconds: trial).message
         }
-        XCTAssertTrue(prompt(.typing(2)).contains("app PIN"))
+        XCTAssertTrue(prompt(.typing(2)).contains("app password"))
         XCTAssertTrue(prompt(.typing(2), trial: 5).contains("trial code"))
         XCTAssertTrue(prompt(.typing(2), secure: true).contains("Do not enter"))
         XCTAssertEqual(prompt(.wait(10)), "Try again in 10 s")
@@ -66,18 +81,41 @@ final class LocalizationTests: XCTestCase {
             text.replacingOccurrences(of: "%%", with: "")
                 .matches(of: #/%(?:ld|@)/#).map { String($0.output) }
         }
-        let zh = try load("zh-Hans")
-        let en = try load("en")
-        XCTAssertEqual(Set(zh.keys), Set(en.keys))
-        for (key, chinese) in zh {
-            let english = try XCTUnwrap(en[key])
-            XCTAssertEqual(placeholders(chinese), placeholders(english), key)
-            XCTAssertFalse(english.isEmpty || chinese.isEmpty)
-            XCTAssertNil(english.range(of: #"\p{Han}"#, options: .regularExpression), key)
-            language.select(.english, defaults: nil)
-            XCTAssertEqual(language.text(key), english, key)
-            language.select(.chinese, defaults: nil)
-            XCTAssertEqual(language.text(key), chinese, key)
+        let tags = ["en", "ja", "th", "zh-Hans", "zh-Hant", "ru"]
+        XCTAssertEqual(LanguageChoice.supported.map(\.tag), tags)
+        if appPath != nil {
+            XCTAssertEqual(bundle.object(forInfoDictionaryKey: "CFBundleDevelopmentRegion") as? String, "en")
+            XCTAssertEqual(bundle.object(forInfoDictionaryKey: "CFBundleLocalizations") as? [String], tags)
         }
+        let en = try load("en")
+        var startLabels = Set<String>()
+        for choice in LanguageChoice.supported {
+            let table = try load(choice.tag)
+            language.select(choice, defaults: nil)
+            startLabels.insert(language.text("cover.start"))
+            for key in ["pin.length", "pin.saved", "help.first"] {
+                let label = language.text(key)
+                XCTAssertTrue(label.contains("4") && label.contains("18"), "\(choice.tag) \(key)")
+            }
+            XCTAssertTrue(language.text("unlock.long").contains("18"))
+            XCTAssertEqual(Set(table.keys), Set(en.keys), choice.tag)
+            for (key, value) in table {
+                let context = "\(choice.tag) \(key)"
+                let english = try XCTUnwrap(en[key])
+                XCTAssertFalse(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, context)
+                XCTAssertEqual(placeholders(value), placeholders(english), context)
+                // A translation can say “full” instead of “100%”. Check for stray format
+                // specifiers only where tr() actually invokes String(format:).
+                if !placeholders(english).isEmpty {
+                    let remainder = value.replacing(#/%%|%ld|%@/#, with: "")
+                    XCTAssertFalse(remainder.contains("%"), context)
+                }
+                if [.english, .thai, .russian].contains(choice) {
+                    XCTAssertNil(value.range(of: #"\p{Han}"#, options: .regularExpression), context)
+                }
+                XCTAssertEqual(language.text(key), value, context)
+            }
+        }
+        XCTAssertEqual(startLabels.count, tags.count)
     }
 }

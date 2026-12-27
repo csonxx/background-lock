@@ -67,7 +67,7 @@ struct EyeTrends: View {
                     Chart(points) { item in
                         if let height = value(item) {
                             BarMark(x: .value(tr("history.range"), item.id, unit: unit), y: .value(tr("history.time"), height))
-                                .foregroundStyle(Color.mint.gradient).cornerRadius(4)
+                                .foregroundStyle(Veil.accent.gradient).cornerRadius(4)
                         }
                     }
                     .chartXScale(domain: domain)
@@ -89,7 +89,7 @@ struct EyeTrends: View {
             Text(tr("history.summary", total.completed, total.popups))
                 .foregroundStyle(.secondary).font(.system(size: 12))
         }
-        .padding(26)
+        .padding(.horizontal, 26).padding(.bottom, 24)
         .onAppear { monitor.loadHistory() }
     }
 

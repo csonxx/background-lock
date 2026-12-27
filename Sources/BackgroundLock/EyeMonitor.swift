@@ -27,6 +27,10 @@ final class EyeMonitor: NSObject {
         self.readDate = readDate
         super.init()
     }
+    private(set) var working = false
+    @ObservationIgnored private var activity = ActivityWindow()
+    @ObservationIgnored private var lastWrite = Date.distantPast
+
     private(set) var yesterday: Int?
     private(set) var notificationAllowed = false
     private(set) var visualUnavailable = false
@@ -121,6 +125,8 @@ final class EyeMonitor: NSObject {
         guard rules.enabled else { return }
         if attached && wasAway != isAway { configureShortcuts() }
         signals.reset()
+        activity = ActivityWindow()
+        working = false
         if !away.isEmpty {
             engine.interrupt()
             reminders?.clear()
@@ -136,8 +142,12 @@ final class EyeMonitor: NSObject {
         if previous.enabled && !startup &&
             (!rules.enabled || previous.mode != rules.mode || previous.workMinutes != rules.workMinutes ||
              previous.restSeconds != rules.restSeconds || previous.pointer != rules.pointer ||
-             previous.keyboard != rules.keyboard || previous.screenChanges != rules.screenChanges) {
+             previous.keyboard != rules.keyboard || previous.screenChanges != rules.screenChanges ||
+             previous.idleGrace != rules.idleGrace) {
             tick(force: true, notify: false, previous: previous)
+            activity = ActivityWindow()
+            working = false
+            save()
         }
         settings.set(try? JSONEncoder().encode(rules), forKey: "eye.rules")
         if previous.enabled != rules.enabled || startup {
@@ -201,14 +211,22 @@ final class EyeMonitor: NSObject {
             if visualUnavailable != signals.unavailable { visualUnavailable = signals.unavailable }
         }
         let pauseEnded = engine.clock.pauseUntil.map { date >= $0 } ?? false
-        let next = min(session?.end ?? .distantFuture, engine.clock.date.addingTimeInterval(60))
+        let sample = engine.clock.date.addingTimeInterval(session == nil ? 5 : 60)
+        let due = engine.nextReminder(rules) ?? .distantFuture
+        let next = min(session?.end ?? .distantFuture, sample, due > engine.clock.date ? due : .distantFuture)
         guard force || date >= next || pauseEnded || interval < 0 ||
               !Calendar.current.isDate(date, inSameDayAs: engine.day.start) else { return }
 
         if interval < 0 && session == nil { return }
         let workInterval = min(interval, date.timeIntervalSince(session?.end ?? engine.clock.date))
         let active = away.isEmpty && workInterval > 0 &&
-            EyeSignals.read(visualChange: signals.consume()).used(within: workInterval, rules: rules)
+            activity.working(at: date, interval: workInterval,
+                             input: EyeSignals.read(visualChange: signals.consume()), rules: rules)
+        let changed = interval > 0 && working != active
+        if changed { working = active }
+        let priorDay = engine.day.start
+        let oldPercent = engine.percent
+        let oldMinute = engine.day.usage / 60
         let available = notify && NSApp.modalWindow == nil && !IsSecureEventInputEnabled() && !NSScreen.screens.isEmpty
         let events = engine.advance(to: date, active: active, away: !away.isEmpty,
                                     available: available, rules: rules)
@@ -216,8 +234,10 @@ final class EyeMonitor: NSObject {
         if !events.isEmpty && available && away.isEmpty { deliver(events) }
         // Transition callers persist once after finishing the transition.
         if !force {
-            save()
-            update?()
+            let persist = date.timeIntervalSince(lastWrite) >= 60 || priorDay != engine.day.start ||
+                !events.isEmpty || pauseEnded || session != engine.currentBreak
+            if persist { save() }
+            if persist || changed || oldPercent != engine.percent || oldMinute != engine.day.usage / 60 { update?() }
         }
     }
 
@@ -241,7 +261,10 @@ final class EyeMonitor: NSObject {
     func presentBreak() {
         guard let session = engine.currentBreak, away.isEmpty, let artwork else { return }
         signals.reset()
-        reminders?.show(session, rules: rules, artwork: artwork, photo: photo, usage: engine.day.usage) {
+        activity = ActivityWindow()
+        working = false
+        reminders?.show(session, rules: rules, artwork: artwork, photo: photo, usage: engine.day.usage,
+                        snooze: engine.canSnooze(rules) ? { [weak self] in self?.snooze() } : nil) {
             [weak self] answer in self?.skip(answer)
         }
     }
@@ -260,6 +283,15 @@ final class EyeMonitor: NSObject {
         tick(force: true, notify: false)
         engine.start(rules, manual: true)
         presentBreak()
+        save()
+        update?()
+    }
+
+    func snooze() {
+        guard engine.canSnooze(rules), away.isEmpty else { return }
+        tick(force: true, notify: false)
+        engine.snooze(rules)
+        if engine.currentBreak == nil { reminders?.clear() }
         save()
         update?()
     }
@@ -307,11 +339,24 @@ final class EyeMonitor: NSObject {
             if engine.currentBreak == nil { engine.archived.removeAll() }
             guard engine.day.start != unreadableDay else { return }
             try store.save(engine.day)
+            lastWrite = engine.clock.date
             if rolledDay && page == .history { loadHistory() }
             settings.set(try JSONEncoder().encode(engine.clock), forKey: "eye.state")
         } catch let error as CocoaError where error.code == .fileWriteFileExists {
             issue = tr("error.stale")
         } catch { issue = tr("error.historySave") }
+    }
+
+    var currentDate: Date { now }
+
+    func readDay(_ date: Date) async -> EyeDay? {
+        let store = store
+        do {
+            return try await Task.detached(priority: .utility) { try store.day(start: date) }.value
+        } catch {
+            if !Task.isCancelled { issue = tr("error.history") }
+            return nil
+        }
     }
 
     func loadHistory() {

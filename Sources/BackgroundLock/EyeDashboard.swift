@@ -6,37 +6,16 @@ struct EyeDashboard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button { monitor.page = .cover } label: {
-                    Label(tr("eye.back"), systemImage: "chevron.left")
-                }.buttonStyle(.plain).foregroundStyle(.secondary)
-                Spacer()
-                Picker(tr("eye.title"), selection: $monitor.page) {
-                    Text(tr("eye.today")).tag(EyeMonitor.Page.today)
-                    Text(tr("eye.settings")).tag(EyeMonitor.Page.rules)
-                    Text(tr("eye.trends")).tag(EyeMonitor.Page.history)
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 312)
-                Spacer()
-                Toggle(tr("eye.enable"), isOn: $monitor.rules.enabled).toggleStyle(.switch).tint(.mint)
-            }
-            .padding(.horizontal, 28).padding(.top, 32).padding(.bottom, 17)
-            Divider()
             switch monitor.page {
             case .today, .cover:
                 EyeToday(monitor: monitor, artwork: artwork)
             case .rules:
-                EyeSettings(monitor: monitor)
+                EyeSettings(monitor: monitor, artwork: artwork)
             case .history:
                 EyeTrends(monitor: monitor)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(LinearGradient(colors: [Color(red: 0.087, green: 0.135, blue: 0.223),
-                                             Color(red: 0.05, green: 0.075, blue: 0.13)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing))
-        .environment(\.locale, Localization.shared.locale)
-        .environment(\.colorScheme, .dark)
-        .ignoresSafeArea()
         .alert(tr("eye.notice"), isPresented: Binding(get: { monitor.issue != nil },
                                            set: { if !$0 { monitor.issue = nil } })) {
             Button(tr("eye.ok")) { monitor.issue = nil }
@@ -46,184 +25,266 @@ struct EyeDashboard: View {
 
 extension View {
     func eyeCard() -> some View {
-        self.background(.white.opacity(0.052), in: RoundedRectangle(cornerRadius: 15))
-            .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.white.opacity(0.10)).allowsHitTesting(false))
+        self.background(Veil.surface, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.075)).allowsHitTesting(false))
     }
 }
 
 private struct EyeToday: View {
-    let monitor: EyeMonitor
+    @Bindable var monitor: EyeMonitor
     let artwork: Artwork
     private var rules: EyeRules { monitor.rules }
     private var engine: EyeEngine { monitor.engine }
-    private var day: EyeDay { engine.day }
-    private var tint: Color { engine.percent >= 100 ? .orange : .mint }
 
     var body: some View {
-        HStack(spacing: 22) {
-            gauge.frame(width: 250)
-            VStack(alignment: .leading, spacing: 18) {
-                HStack {
-                    Text(tr("eye.usage")).font(.system(size: 23, weight: .semibold))
-                    Spacer()
-                    Text(rules.mode == .smart ? tr("eye.smart") : tr("eye.continuous")).foregroundStyle(.secondary)
-                }
-                HStack(spacing: 0) {
-                    metric(tr("eye.total"), EyeTime.short(day.usage))
-                    Divider()
-                    metric(tr("eye.peak"), EyeTime.short(day.peak))
-                    Divider()
-                    metric(tr("eye.rate"), day.completionRate.map { "\($0)%" } ?? "—")
-                }
-                .frame(height: 58)
-                .padding(.vertical, 12).eyeCard()
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text(tr("eye.graph")).fontWeight(.medium)
-                        Spacer()
-                        Text(comparison).font(.caption).foregroundStyle(.secondary)
-                    }
-                    DayCurve(day: day)
-                }
-                .padding(16).eyeCard()
-                HStack(spacing: 8) {
-                    Image(systemName: "bell").foregroundStyle(.mint)
-                    Text(summary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                }.foregroundStyle(.secondary)
-                actions
+        HStack(alignment: .top, spacing: 22) {
+            focus.frame(width: 290)
+            VStack(spacing: 16) {
+                DayReport(monitor: monitor)
+                quickSettings
             }
+        }.padding(.horizontal, 26).padding(.bottom, 24)
+    }
+
+    private var focus: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label(status, systemImage: engine.currentBreak == nil ? "eye" : "cup.and.saucer")
+                    .font(.system(size: 14, weight: .medium))
+                Spacer()
+                Toggle(tr("eye.enable"), isOn: $monitor.rules.enabled)
+                    .labelsHidden().toggleStyle(.switch).tint(Veil.accent)
+            }
+            Spacer()
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                dial(at: monitor.currentDate)
+            }
+            Spacer()
+            Text(hint)
+                .font(.system(size: 13, weight: .medium))
+                .multilineTextAlignment(.center).lineLimit(3)
+                .frame(height: 54)
+            Spacer(minLength: 12)
+            controls.frame(height: 94)
         }
-        .padding(26)
-    }
-
-    private func metric(_ title: String, _ value: String) -> some View {
-        VStack(spacing: 7) {
-            Text(title).font(.system(size: 12)).foregroundStyle(.secondary)
-            Text(value).font(.system(size: 19, weight: .semibold, design: .rounded))
-                .lineLimit(1).minimumScaleFactor(0.72)
-        }.frame(maxWidth: .infinity)
-    }
-
-    private var gauge: some View {
-        ZStack {
-            Color.black.overlay {
+        .padding(21)
+        .foregroundStyle(.white)
+        .background {
+            ZStack {
                 if let image = artwork.portrait {
                     Image(nsImage: image).resizable().scaledToFill()
                 }
-            }.clipped()
-            Color.black.opacity(0.27)
-            VStack(spacing: 17) {
-                ZStack {
-                    Circle().stroke(.white.opacity(0.16), lineWidth: 9)
-                    Circle().trim(from: 0, to: engine.clock.fatigue)
-                        .stroke(tint, style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                    VStack(spacing: 3) {
-                        Text("\(engine.percent)%").font(.system(size: 42, weight: .medium, design: .rounded))
-                        Text(tr("eye.fatigue")).foregroundStyle(.white.opacity(0.8))
-                    }
-                }
-                .frame(width: 150, height: 150)
-                Text(gaugeLabel).font(.system(size: 14, weight: .medium))
-                Spacer()
-                Text(tr("eye.completed", day.reminders, day.completed))
-                Text(tr("eye.skipped", day.skipped)).font(.caption).foregroundStyle(.white.opacity(0.8))
+                LinearGradient(colors: [Veil.background.opacity(0.46), Veil.background.opacity(0.2),
+                                        Veil.background.opacity(0.96)], startPoint: .top, endPoint: .bottom)
             }
-            .padding(.top, 40).padding(.bottom, 26)
-        }.clipShape(RoundedRectangle(cornerRadius: 18))
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.12)))
     }
 
-    private var gaugeLabel: String {
+    private func dial(at now: Date) -> some View {
+        let session = engine.currentBreak
+        let progress = session.map {
+            min(1, Double($0.remaining(now)) / max(1, $0.end.timeIntervalSince($0.start)))
+        } ?? engine.clock.fatigue
+        let due = engine.nextReminder(rules)
+        let running = monitor.working || rules.mode == .continuous || engine.clock.snoozedUntil != nil
+        let reference = running ? now : engine.clock.date
+        let seconds = session?.remaining(now) ?? due.map { max(0, Int(ceil($0.timeIntervalSince(reference)))) }
+        let caption = !rules.enabled ? "rules.work" :
+            session != nil ? "eye.resting" : seconds == nil ? "eye.fatigue" : "focus.next"
+        let value = !rules.enabled ? EyeTime.countdown(rules.workSeconds) :
+            seconds.map(EyeTime.countdown) ?? "\(engine.percent)%"
+        let detail = !rules.enabled || session != nil ? tr("focus.duration", rules.duration) :
+            due == nil ? tr("focus.tracking") : tr("focus.percent", engine.percent)
+        return ZStack {
+            Circle().fill(.black.opacity(0.18))
+            Circle().stroke(.white.opacity(0.19), lineWidth: 8)
+            Circle().trim(from: 0, to: progress)
+                .stroke(engine.percent == 100 && session == nil ? .orange : Veil.accent,
+                        style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            VStack(spacing: 7) {
+                Text(tr(caption)).font(.system(size: 14, weight: .medium))
+                Text(value)
+                    .font(.system(size: 46, weight: .light, design: .rounded))
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.62)
+                Text(detail)
+                    .font(.system(size: 12)).foregroundStyle(Veil.accent)
+            }.frame(width: 176)
+        }.frame(width: 212, height: 212)
+    }
+
+    private var status: String {
         if !rules.enabled { return tr("eye.off") }
         if engine.currentBreak != nil { return tr("eye.resting") }
-        if engine.percent == 100 { return tr("eye.due") }
-        return tr("eye.remaining", EyeTime.short(engine.remaining(rules)))
+        if !rules.reminders { return tr("focus.tracking") }
+        if engine.clock.pauseUntil != nil { return tr("focus.paused") }
+        if engine.clock.snoozedUntil != nil { return tr("focus.delayed") }
+        if rules.mode == .continuous || monitor.working { return tr("focus.active") }
+        return tr(engine.percent == 0 ? "focus.pending" : "focus.idleNow")
     }
 
-    private var comparison: String {
-        guard let yesterday = monitor.yesterday else { return tr("eye.yesterday") }
-        let difference = day.usage - yesterday
-        if difference == 0 { return tr("eye.same") }
-        return tr(difference > 0 ? "eye.more" : "eye.less", EyeTime.short(abs(difference)))
-    }
-
-    private var summary: String {
-        if !rules.enabled { return tr("eye.intro") }
+    private var hint: String {
+        if !rules.enabled { return tr("focus.off") }
+        if engine.currentBreak != nil { return rules.reminder }
         if !rules.reminders { return tr("eye.tracking") }
-        if let until = engine.clock.pauseUntil {
-            let key = Calendar.current.isDateInToday(until) ? "eye.until" : "eye.tomorrow"
-            return tr(key, MoonlightClock.digits(for: until))
+        if let date = engine.clock.pauseUntil {
+            return tr(Calendar.current.isDateInToday(date) ? "eye.until" : "eye.tomorrow",
+                      MoonlightClock.digits(for: date))
         }
-        return tr("eye.schedule", rules.workMinutes, rules.duration, rules.repeatMinutes)
+        if rules.mode == .smart && !rules.pointer && !rules.keyboard && !rules.screenChanges {
+            return tr("rules.noSignals")
+        }
+        if let delay = engine.clock.snoozedUntil { return tr("focus.nextAt", MoonlightClock.digits(for: delay)) }
+        if !monitor.working && rules.mode == .smart { return tr("focus.whileIdle") }
+        guard let due = engine.nextReminder(rules) else { return tr("focus.hint") }
+        return tr("focus.since", MoonlightClock.digits(for: due))
     }
 
-    @ViewBuilder private var actions: some View {
-        HStack(spacing: 12) {
-            if let session = engine.currentBreak {
-                TimelineView(.periodic(from: session.start, by: 1)) { context in
-                    Text(tr("eye.left", EyeTime.countdown(session.remaining(context.date))))
-                        .font(.system(size: 17, weight: .medium)).monospacedDigit()
+    @ViewBuilder private var controls: some View {
+        VStack(spacing: 13) {
+            if engine.currentBreak != nil {
+                if engine.canSnooze(rules) {
+                    Button(tr("focus.later")) { monitor.snooze() }.buttonStyle(ActionStyle(primary: true))
                 }
-                Spacer()
-                if rules.skip == .button { Button(tr("eye.skip")) { monitor.skip() } }
+                if rules.skip == .button {
+                    Button(tr("eye.skip")) { monitor.skip() }.buttonStyle(.plain)
+                }
             } else {
                 Button {
                     if rules.enabled { monitor.restNow() } else { monitor.rules.enabled = true }
                 } label: {
-                    Label(rules.enabled ? tr("eye.rest") : tr("eye.enable"), systemImage: rules.enabled ? "cup.and.saucer" : "eye")
-                }
-                .buttonStyle(ActionStyle(primary: true))
+                    Label(rules.enabled ? tr("eye.rest") : tr("eye.enable"), systemImage: "cup.and.saucer")
+                }.buttonStyle(ActionStyle(primary: true))
                 if !rules.enabled {
-                    Button(tr("eye.configure")) { monitor.page = .rules }
-                        .buttonStyle(ActionStyle(primary: false)).frame(width: 156)
+                    Button(tr("eye.configure")) { monitor.page = .rules }.buttonStyle(.plain)
                 } else if engine.clock.pauseUntil != nil {
-                    Button(tr("eye.resume")) { monitor.pause(minutes: nil) }
-                        .buttonStyle(ActionStyle(primary: false)).frame(width: 156)
+                    Button(tr("eye.resume")) { monitor.pause(minutes: nil) }.buttonStyle(.plain)
                 } else {
                     Menu(tr("eye.pause")) {
-                        ForEach([30, 60, 120, 360, 0], id: \.self) { interval in
-                            Button(interval == 0 ? tr("eye.nextDay") : interval == 30 ? tr("eye.halfHour") : tr("eye.hours", interval / 60)) {
+                        ForEach([5, 15, 30, 60, 120, 360, 0], id: \.self) { interval in
+                            Button(interval == 0 ? tr("eye.nextDay") : interval < 60 ?
+                                   tr("time.minutes", interval) : tr("eye.hours", interval / 60)) {
                                 monitor.pause(minutes: interval)
                             }
                         }
-                    }.controlSize(.large).frame(width: 156).disabled(!rules.reminders)
+                    }.menuStyle(.borderlessButton).fixedSize().disabled(!rules.reminders)
                 }
             }
-        }.frame(height: 46)
+        }
+    }
+
+    private var quickSettings: some View {
+        VStack(spacing: 14) {
+            HStack {
+                Label(tr("focus.scheme"), systemImage: "timer").fontWeight(.semibold)
+                Spacer()
+                Picker(tr("rules.mode"), selection: $monitor.rules.mode) {
+                    Text(tr("eye.smart")).tag(EyeRules.Mode.smart)
+                    Text(tr("eye.continuous")).tag(EyeRules.Mode.continuous)
+                }.labelsHidden().pickerStyle(.segmented).frame(width: 188)
+            }
+            HStack {
+                Menu {
+                    ForEach(BreakPlan.allCases, id: \.self) { plan in
+                        Button(plan.title) { monitor.rules = plan.applying(to: rules) }
+                    }
+                    Divider()
+                    Button(tr("focus.edit")) { monitor.page = .rules }
+                } label: {
+                    Text(tr("focus.preset", rules.workMinutes, rules.duration))
+                }.menuStyle(.borderlessButton).fixedSize()
+                Spacer()
+                Button(tr("eye.settings")) { monitor.page = .rules }
+                    .buttonStyle(.plain).foregroundStyle(Veil.accent)
+            }
+        }.padding(17).eyeCard().disabled(engine.currentBreak != nil)
     }
 }
 
-private struct DayCurve: View {
-    let day: EyeDay
+private struct DayReport: View {
+    let monitor: EyeMonitor
+    @State private var selected: Date?
+    @State private var loaded: EyeDay?
+    @State private var hourly = true
+
+    private var today: Date { monitor.engine.day.start }
+    private var date: Date { selected ?? today }
+    private var day: EyeDay {
+        guard date != today else { return monitor.engine.day }
+        if let loaded, loaded.start == date { return loaded }
+        return EyeDay(start: date)
+    }
+
     var body: some View {
-        VStack(spacing: 6) {
-            Canvas { context, size in
-                for y in [0.0, 0.5, 1.0] {
-                    var grid = Path()
-                    grid.move(to: CGPoint(x: 0, y: size.height * y))
-                    grid.addLine(to: CGPoint(x: size.width, y: size.height * y))
-                    context.stroke(grid, with: .color(.white.opacity(0.14)), lineWidth: 1)
-                }
-                var curve = Path()
-                var previous = -2
-                for (key, sample) in day.minutes.sorted(by: { $0.key < $1.key }) {
-                    let minute = Double(key) - day.start.timeIntervalSince1970 / 60
-                    let point = CGPoint(x: size.width * minute / 1440.0,
-                                        y: size.height * (1 - Double(sample.percentage) / 100))
-                    if previous + 1 == key { curve.addLine(to: point) } else { curve.move(to: point) }
-                    previous = key
-                }
-                context.stroke(curve, with: .color(.mint), lineWidth: 2)
-            }
-            .overlay {
-                if day.minutes.isEmpty { Text(tr("eye.empty")).foregroundStyle(.secondary) }
-            }
+        VStack(alignment: .leading, spacing: 17) {
             HStack {
-                ForEach([0, 6, 12, 18, 24], id: \.self) { hour in
-                    Text(String(format: "%02d", hour))
-                    if hour != 24 { Spacer() }
-                }
-            }.font(.caption).foregroundStyle(.secondary)
+                Text(tr("focus.day")).font(.system(size: 21, weight: .semibold))
+                Spacer()
+                Button { move(-1) } label: { Image(systemName: "chevron.left") }
+                    .help(tr("focus.previous"))
+                DatePicker(tr("history.range"), selection: Binding(
+                    get: { date }, set: { selected = Calendar.current.startOfDay(for: $0) }
+                ), in: ...today, displayedComponents: .date)
+                .labelsHidden().fixedSize()
+                Button { move(1) } label: { Image(systemName: "chevron.right") }
+                    .help(tr("focus.nextDay")).disabled(date >= today)
+                Button(tr("focus.today")) { selected = nil }.disabled(date == today)
+            }.controlSize(.small)
+            HStack(spacing: 15) {
+                metric("history.usage", EyeTime.short(day.usage))
+                Divider()
+                metric("eye.peak", EyeTime.short(day.peak))
+                Divider()
+                metric("eye.rate", day.completionRate.map { "\($0)%" } ?? "—")
+            }.frame(height: 48)
+            HStack {
+                Text(tr("focus.compliance", day.completed, day.countedBreaks))
+                Spacer()
+                Text(tr("focus.snoozed", day.deferred ?? 0))
+                Spacer()
+                Text(tr("eye.skipped", day.skipped))
+            }.font(.system(size: 12)).foregroundStyle(Veil.dim)
+            Divider()
+            HStack {
+                Text(comparison).font(.system(size: 12)).foregroundStyle(Veil.dim)
+                Spacer()
+                Picker(tr("history.unit"), selection: $hourly) {
+                    Text(tr("focus.hourly")).tag(true)
+                    Text(tr("eye.graph")).tag(false)
+                }.labelsHidden().pickerStyle(.segmented).frame(width: 222)
+            }
+            DayPlot(day: day, hourly: hourly)
+                .id(date).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .padding(19).eyeCard()
+        .task(id: date) {
+            let requested = date
+            guard requested != today else { loaded = nil; return }
+            let result = await monitor.readDay(requested)
+            if !Task.isCancelled && date == requested { loaded = result }
+        }
+    }
+
+    private func move(_ offset: Int) {
+        if let new = Calendar.current.date(byAdding: .day, value: offset, to: date) {
+            selected = new >= today ? nil : new
+        }
+    }
+
+    private var comparison: String {
+        guard date == today else { return day.start.formatted(.dateTime.month().day().weekday().locale(Localization.shared.locale)) }
+        guard let yesterday = monitor.yesterday else { return tr("eye.yesterday") }
+        let change = day.usage - yesterday
+        return change == 0 ? tr("eye.same") : tr(change > 0 ? "eye.more" : "eye.less", EyeTime.short(abs(change)))
+    }
+
+    private func metric(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(tr(title)).font(.system(size: 12)).foregroundStyle(Veil.dim)
+            Text(value).font(.system(size: 20, weight: .semibold, design: .rounded)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.74)
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }

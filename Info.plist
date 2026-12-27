@@ -3,18 +3,22 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDisplayName</key>
-    <string>BackgroundLock</string>
+    <string>Moonveil</string>
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleLocalizations</key>
     <array>
         <string>en</string>
+        <string>ja</string>
+        <string>th</string>
         <string>zh-Hans</string>
+        <string>zh-Hant</string>
+        <string>ru</string>
     </array>
     <key>CFBundleName</key>
-    <string>BackgroundLock</string>
+    <string>Moonveil</string>
     <key>CFBundleExecutable</key>
-    <string>BackgroundLock</string>
+    <string>Moonveil</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon.icns</string>
     <key>CFBundleIdentifier</key>
@@ -22,9 +26,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>
-    <string>7</string>
+    <string>11</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.6.0</string>
+    <string>0.8.0</string>
     <key>LSMinimumSystemVersion</key>
     <string>15.0</string>
     <key>LSUIElement</key>

@@ -56,7 +56,7 @@ final class LocalInputLock {
         @MainActor var summary: String {
             let observed = [keyboard ? tr("trial.keys") : nil, click ? tr("trial.clicks") : nil, scroll ? tr("trial.scroll") : nil].compactMap { $0 }
             if observed.isEmpty { return tr("trial.none") }
-            return tr("trial.blocked", observed.joined(separator: Localization.shared.isChinese ? "、" : ", "))
+            return tr("trial.blocked", observed.joined(separator: Localization.shared.listSeparator))
         }
     }
 
@@ -215,7 +215,7 @@ final class LocalInputLock {
         // A missed key-up must not leave an unlock waiting for some later key release.
         pendingRelease = nil
         guard event.flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty,
-              let feedback = unlockCode.keyDown(key, now: now)
+              let feedback = unlockCode.keyDown(key, flags: event.flags, now: now)
         else { return .block }
         if feedback == .unlocked {
             pendingRelease = (key, now + 15)

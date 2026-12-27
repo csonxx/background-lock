@@ -2,7 +2,7 @@ import CoreGraphics
 import Darwin
 import Foundation
 
-/// Poll hardware flags independently of the event tap, the PIN parser and AppKit.
+/// Poll hardware flags independently of the event tap, the password parser and AppKit.
 final class RescueSwitch {
     struct Hold {
         private static let chord: CGEventFlags = [.maskControl, .maskAlternate, .maskShift, .maskCommand]

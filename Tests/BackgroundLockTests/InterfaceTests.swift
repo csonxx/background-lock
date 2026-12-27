@@ -50,11 +50,69 @@ final class InterfaceTests: XCTestCase {
         XCTAssertEqual(state.permissionLabel, "部分授权")
     }
 
+    @MainActor func testClickNavigation() async throws {
+        _ = NSApplication.shared
+        let previous = Localization.shared.choice
+        defer { Localization.shared.select(previous, defaults: nil) }
+        let artwork = testArtwork()
+        XCTAssertNotNil(artwork.landscape)
+        let state = ControlState()
+        let window = ControlPanel(state: state, artwork: artwork) { _ in
+            XCTFail("A navigation click reached a cover control")
+        }.makeWindow()
+        let content = try XCTUnwrap(window.contentView)
+
+        // Send clicks to the view under the pointer. Hidden windows discard sendEvent.
+        // The mouse-up stays in this test process, including during button tracking.
+        func click(_ x: CGFloat) async throws {
+            try await Task.sleep(for: .milliseconds(120))
+            content.layoutSubtreeIfNeeded()
+            let point = NSPoint(x: x, y: content.bounds.height - 47)
+            let hit = try XCTUnwrap(content.superview?.hitTest(point))
+            let time = ProcessInfo.processInfo.systemUptime
+            let down = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [],
+                timestamp: time, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            let up = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseUp, location: point, modifierFlags: [],
+                timestamp: time + 0.01, windowNumber: window.windowNumber, context: nil, eventNumber: 2, clickCount: 1, pressure: 0))
+            NSApp.postEvent(up, atStart: true)
+            hit.mouseDown(with: down)
+            if let release = NSApp.nextEvent(matching: .leftMouseUp, until: .distantPast, inMode: .default, dequeue: true) {
+                hit.mouseUp(with: release)
+            }
+            await Task.yield()
+            XCTAssertFalse(window.isVisible)
+        }
+
+        for language in LanguageChoice.supported {
+            Localization.shared.select(language, defaults: nil)
+            // Tab centers in the fixed 900 x 628 panel.
+            let centers: [CGFloat] = [.chinese, .traditionalChinese].contains(language) ? [375, 467, 580] : [398, 510, 615]
+            for black in [false, true] {
+                state.black = black
+                for (x, page) in zip(centers, [EyeMonitor.Page.today, .history, .rules]) {
+                    let context = "\(language) black=\(black) destination=\(page)"
+                    try await click(x)
+                    XCTAssertEqual(state.eye.page, page, context)
+                    try await click(290)
+                    XCTAssertEqual(state.eye.page, .cover, context)
+                }
+            }
+        }
+    }
+
+    @MainActor private func testArtwork() -> Artwork {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let assets = ProcessInfo.processInfo.environment["BACKGROUNDLOCK_ARTWORK"].map { URL(fileURLWithPath: $0) }
+            ?? root.appendingPathComponent("Assets")
+        return Artwork(directory: assets)
+    }
+
     // Render in the XCTest process only. Never activate, order front, request permissions or install a tap.
     @MainActor func testOffscreenInterface() async throws {
         let previous = Localization.shared.choice
         defer { Localization.shared.select(previous, defaults: nil) }
-        for language in [LanguageChoice.chinese, .english] {
+        for language in LanguageChoice.supported {
             Localization.shared.select(language, defaults: nil)
             try await renderInterface(language)
         }
@@ -62,12 +120,8 @@ final class InterfaceTests: XCTestCase {
 
     @MainActor private func renderInterface(_ language: LanguageChoice) async throws {
         _ = NSApplication.shared
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
         let paths = ProcessInfo.processInfo.environment
-        let assets = paths["BACKGROUNDLOCK_ARTWORK"].map { URL(fileURLWithPath: $0) }
-            ?? root.appendingPathComponent("Assets")
-        let artwork = Artwork(directory: assets)
+        let artwork = testArtwork()
         XCTAssertNotNil(artwork.icon)
         XCTAssertNotNil(artwork.portrait)
         XCTAssertNotNil(artwork.landscape)
@@ -75,7 +129,7 @@ final class InterfaceTests: XCTestCase {
         let panel = ControlPanel(state: state, artwork: artwork) { _ in XCTFail("Unexpected control action") }
         let window = panel.makeWindow()
         let content = try XCTUnwrap(window.contentView)
-        XCTAssertEqual(content.bounds.size, NSSize(width: 800, height: 554))
+        XCTAssertEqual(content.bounds.size, NSSize(width: 900, height: 628))
         XCTAssertFalse(window.isVisible)
         guard let output = paths["BACKGROUNDLOCK_PREVIEWS"] else { return }
         let directory = URL(fileURLWithPath: output).appendingPathComponent(language.rawValue)
@@ -122,18 +176,25 @@ final class InterfaceTests: XCTestCase {
         var example = EyeEngine(now: start)
         var rules = EyeRules()
         rules.enabled = true
-        for index in 1...175 {
+        for index in 1...470 {
             _ = example.advance(to: start.addingTimeInterval(Double(index * 60)),
-                                active: !(index % 65 > 60), away: false, available: true, rules: rules)
+                                active: !(156...219).contains(index), away: false, available: true, rules: rules)
+            if index == 60 { example.snooze(rules) }
+            if index == 130 { example.skip(rules) }
         }
-        let eye = EyeMonitor(engine: example)
-        eye.rules = rules
-        let dashboard = NSHostingView(rootView: EyeDashboard(monitor: eye, artwork: artwork))
+        let eye = EyeMonitor(engine: example, readDate: { example.clock.date })
+        var displayRules = rules
+        displayRules.mode = .continuous
+        eye.rules = displayRules
+        let dashboard = NSHostingView(rootView: ControlPanel(state: ControlState(eye: eye), artwork: artwork) {
+            _ in XCTFail("Unexpected control action")
+        })
         dashboard.sizingOptions = []
         dashboard.safeAreaRegions = []
         window.contentView = dashboard
         let pages: [(String, EyeMonitor.Page)] = [("EyeToday", .today), ("EyeRules", .rules), ("EyeHistory", .history)]
         for (name, page) in pages {
+            if page == .rules { eye.rules = rules }
             eye.page = page
             try await Task.sleep(for: .milliseconds(300))
             try capture(name, content: dashboard)
@@ -141,11 +202,11 @@ final class InterfaceTests: XCTestCase {
         let restStart = Date()
         let rest = EyeBreak(start: restStart, end: restStart.addingTimeInterval(300), style: .mini, challenge: 31)
         let reminder = NSHostingView(rootView: EyeRestView(session: rest, rules: rules,
-                                    usage: example.day.usage, image: artwork.landscape, skip: { _ in XCTFail() }))
+                                    usage: example.day.usage, image: artwork.landscape, snooze: {}, skip: { _ in XCTFail() }))
         reminder.sizingOptions = []
         reminder.safeAreaRegions = []
         window.contentView = reminder
-        window.setContentSize(NSSize(width: 344, height: 232))
+        window.setContentSize(NSSize(width: 368, height: 260))
         try capture("EyeRest", content: reminder)
         XCTAssertFalse(window.isVisible)
 
@@ -162,7 +223,7 @@ final class InterfaceTests: XCTestCase {
             XCTAssertFalse(dialog.isVisible)
         }
         let scenes: [(String, Int, Int, UnlockCode.Feedback, Bool, Int?)] = [
-            ("Curtain", 1470, 956, .idle, false, nil), ("Trial", 1920, 1080, .typing(4), false, 18),
+            ("Curtain", 1470, 956, .idle, false, nil), ("PasswordMax", 320, 640, .typing(18), false, nil), ("Trial", 1920, 1080, .typing(4), false, 18),
             ("Warning", 390, 740, .typing(4), true, 18), ("TooLong", 390, 740, .tooLong, false, nil),
             ("Release", 800, 600, .releasing, false, nil)
         ]

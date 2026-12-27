@@ -3,10 +3,43 @@ import ServiceManagement
 
 struct EyeSettings: View {
     @Bindable var monitor: EyeMonitor
+    let artwork: Artwork
+    @State private var preview: EyeBreak?
     @State private var login = false
     private var rules: EyeRules { monitor.rules }
 
     var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Text(tr("eye.settings")).font(.system(size: 21, weight: .semibold))
+                Spacer()
+                Button {
+                    let start = Date()
+                    preview = EyeBreak(start: start, end: start.addingTimeInterval(Double(rules.restSeconds)),
+                                       style: .mini, challenge: 36)
+                } label: { Label(tr("focus.preview"), systemImage: "play.circle") }
+                .disabled(monitor.engine.currentBreak != nil)
+                .popover(item: $preview) { session in
+                    if rules.style == .notification {
+                        VStack(alignment: .leading, spacing: 9) {
+                            Label(tr("eye.notice"), systemImage: "eye").font(.headline)
+                            Text(rules.reminder + " · " + rules.duration)
+                        }.padding(20).frame(width: 310)
+                    } else {
+                        EyeRestView(session: session, rules: rules, usage: monitor.engine.day.usage,
+                                    image: rules.theme == .photo ? monitor.photo : artwork.landscape,
+                                    snooze: rules.skip == .button && rules.reminders ? { preview = nil } : nil,
+                                    skip: { _ in preview = nil })
+                            .frame(width: 368, height: 260).padding(10)
+                    }
+                }
+                Toggle(tr("eye.enable"), isOn: $monitor.rules.enabled).toggleStyle(.switch)
+            }.padding(.horizontal, 28)
+            sections
+        }
+    }
+
+    private var sections: some View {
         ScrollView {
             HStack(alignment: .top, spacing: 18) {
                 VStack(spacing: 16) {
@@ -20,7 +53,7 @@ struct EyeSettings: View {
                     system
                 }
             }
-            .padding(22)
+            .padding(.horizontal, 26).padding(.vertical, 7)
         }
         .disabled(monitor.engine.currentBreak != nil)
         .toggleStyle(.switch)
@@ -65,8 +98,9 @@ struct EyeSettings: View {
             number(tr("rules.rest"), $monitor.rules.restSeconds, 10...3600, tr("rules.seconds"))
             number(tr("rules.repeat"), $monitor.rules.repeatMinutes, 1...120, tr("rules.minutes"))
             HStack {
-                Button(tr("rules.short")) { monitor.rules.workMinutes = 20; monitor.rules.restSeconds = 20 }
-                Button(tr("rules.long")) { monitor.rules.workMinutes = 60; monitor.rules.restSeconds = 300 }
+                ForEach(BreakPlan.allCases, id: \.self) { plan in
+                    Button(plan.title) { monitor.rules = plan.applying(to: rules) }
+                }
             }
             note(tr("rules.fatigue"))
         }
@@ -86,6 +120,9 @@ struct EyeSettings: View {
                 if !rules.pointer && !rules.keyboard && !rules.screenChanges {
                     Text(tr("rules.noSignals")).foregroundStyle(.orange)
                 }
+                number(tr("focus.idle"), Binding(get: { rules.idleGrace }, set: {
+                    monitor.rules.idleSeconds = $0
+                }), 5...180, tr("rules.seconds"))
                 note(tr("rules.smart"))
             } else {
                 note(tr("rules.continuous"))
@@ -152,6 +189,7 @@ struct EyeSettings: View {
     private var system: some View {
         section(tr("rules.system"), "menubar.rectangle") {
             toggle(tr("rules.percent"), $monitor.rules.barFatigue)
+            toggle(tr("rules.next"), Binding(get: { rules.barNext == true }, set: { monitor.rules.barNext = $0 }))
             toggle(tr("rules.usage"), $monitor.rules.barUsage)
             toggle(tr("rules.count"), $monitor.rules.barCount)
             toggle(tr("rules.dock"), $monitor.rules.dock)

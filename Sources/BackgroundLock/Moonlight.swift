@@ -9,7 +9,7 @@ struct Artwork {
         func image(_ name: String) -> NSImage? {
             directory.flatMap { NSImage(contentsOf: $0.appendingPathComponent(name)) }
         }
-        icon = image("AppIcon.icns") ?? image("AppIcon.png")
+        icon = image("AppIcon.icns") ?? image("Moonveil.png")
         portrait = image("Moonlight.png")
         landscape = image("MoonlightWide.png")
     }

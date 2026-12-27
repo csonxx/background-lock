@@ -85,10 +85,40 @@ final class UnlockCodeTests: XCTestCase {
         XCTAssertEqual(code.keyDown(Int64(kVK_ANSI_1), now: 31), .typing(1))
     }
 
-    func testPasswordValidationRejectsUnsupportedInput() {
-        XCTAssertFalse(UnlockCode.isValid(Data("12345".utf8)))
-        XCTAssertFalse(UnlockCode.isValid(Data("123456x".utf8)))
-        XCTAssertFalse(UnlockCode.isValid(Data("1234567890123".utf8)))
-        XCTAssertTrue(UnlockCode.isValid(Data("123456".utf8)))
+    func testPasswordLengthAndCharacterSet() {
+        for password in ["1234", "123456", "123456789012", "abCD", "#$!%", " xY ", "aZ-9_+@1!bcDeFgH2*"] {
+            XCTAssertTrue(UnlockCode.isValid(Data(password.utf8)))
+        }
+        for password in ["", "123", "aZ-9_+@1!bcDeFgH2*?", "abc\n", "123\t", "ABC\u{7f}", "ab中", "ab＠1", "abcd🙂"] {
+            XCTAssertFalse(UnlockCode.isValid(Data(password.utf8)))
+        }
+        XCTAssertFalse(UnlockCode.isValid(Data([65, 66, 67, 255])))
+    }
+
+    func testEveryAllowedCharacterCanBeTypedWithoutAnInputMethod() {
+        var reachable = Set<UInt8>()
+        for key in Int64(0)...127 {
+            for flags: CGEventFlags in [[], .maskShift] {
+                if let value = UnlockCode.character(for: key, flags: flags) { reachable.insert(value) }
+            }
+        }
+        XCTAssertEqual(reachable, Set(UInt8(0x20)...UInt8(0x7e)))
+        for byte in UInt8.min...UInt8.max {
+            XCTAssertEqual(UnlockCode.isValid(Data(repeating: byte, count: 4)), reachable.contains(byte))
+        }
+    }
+
+    func testCaseAndShiftedSymbolsAreSignificant() {
+        var code = UnlockCode(password: Data("A@a!".utf8))
+        for flags: CGEventFlags in [[], .maskShift, .maskAlphaShift] {
+            _ = code.keyDown(Int64(kVK_Return), now: 0)
+            _ = code.keyDown(Int64(kVK_ANSI_A), flags: flags, now: 1)
+            _ = code.keyDown(Int64(kVK_ANSI_2), flags: [.maskShift, .maskAlphaShift], now: 1)
+            _ = code.keyDown(Int64(kVK_ANSI_A), flags: [.maskShift, .maskAlphaShift], now: 1)
+            _ = code.keyDown(Int64(kVK_ANSI_1), flags: .maskShift, now: 1)
+            let result = code.keyDown(Int64(kVK_Return), now: 2)
+            XCTAssertEqual(result, flags.isEmpty ? .incorrect : .unlocked)
+            code.cancelEntry()
+        }
     }
 }

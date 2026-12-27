@@ -25,7 +25,7 @@ struct SetupDialog: View {
         if case .trial = purpose { return nil }
         if !UnlockCode.isValid(Data(password.utf8)) { return tr("pin.length") }
         if repeated.isEmpty { return tr("pin.again") }
-        if repeated != password { return tr("pin.mismatch") }
+        if !repeated.utf8.elementsEqual(password.utf8) { return tr("pin.mismatch") }
         return nil
     }
 
