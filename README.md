@@ -30,7 +30,9 @@ Just need the Mac to stay awake? Choose a duration under **Keep awake**. The def
 
 I use Smart for coding and Continuous for videos. Try 20 minutes of work and a 20-second break. In the middle of something? Click **Snooze 5 min**. Reminders stay quiet while the screen is covered.
 
-When I’m coding, I keep stopping to check the results. Those pauses add up. **Limit total use between breaks** reminds me after 90 minutes of use. You can change it or turn it off in Settings. In Smart mode the meter starts dropping after a minute of inactivity. Five idle minutes reset the total.
+When I stop typing to read, **Smart** counts the first minute, then pauses the clock. Fatigue drops and the next break moves back. After five idle minutes the counter resets. The 90-minute limit in Settings counts only the time Moonveil recorded.
+
+If I want a break at 10 even when I’ve been reading since 9, I use **Fixed** (0.9.2). Set 60 minutes of work and 5 minutes of rest. No mouse movement needed, no fatigue score.
 
 [Eye timer](docs/eyes-en.png) · [Break reminder](docs/eye-rest-en.png)
 

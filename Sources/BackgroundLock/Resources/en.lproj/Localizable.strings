@@ -125,6 +125,7 @@
 "eye.ok" = "OK";
 "eye.smart" = "Smart";
 "eye.continuous" = "Continuous";
+"eye.fixed" = "Fixed";
 "eye.peak" = "Time at 100%";
 "eye.rate" = "Break completion";
 "eye.graph" = "Fatigue over time";
@@ -175,7 +176,7 @@
 "rules.limitHint" = "A reminder appears when the meter fills or you reach the limit. Short pauses keep your total. A full break resets it.";
 "rules.fullIdle" = "Fully recover after";
 "rules.fatigue" = "Both times start at your last input. Recovery starts slowly and speeds up until the timer resets.";
-"rules.activity" = "Activity detection";
+"rules.activity" = "Timer mode";
 "rules.mode" = "Mode";
 "rules.pointer" = "Mouse, trackpad and scrolling";
 "rules.keyboard" = "Keyboard";
@@ -184,6 +185,7 @@
 "rules.noSignals" = "Select at least one activity source to track time.";
 "rules.smart" = "Activity is checked every 5 seconds. Optional screen detection compares previews in memory every 15 seconds.";
 "rules.continuous" = "For reading or watching videos. Counts time while awake. Sleep, locking and covering the screen count as rest.";
+"rules.fixed" = "Work and breaks follow the clock, with no fatigue score. Reading counts even without input. Locking, sleeping or covering the screen pauses the timer. A pause as long as your break starts a new cycle.";
 "rules.cover" = "Breaks leave your keyboard and mouse active. Covering the screen hides reminders. Ending a break won’t remove the cover.";
 "rules.daily" = "Daily screen time";
 "rules.notify" = "Notify once at each threshold";
@@ -204,6 +206,7 @@
 "rules.challenge" = "Solve to skip";
 "rules.hidden" = "Hide button";
 "rules.noCountdown" = "Notifications have no countdown and don’t count toward completion.";
+"rules.fixedNotification" = "The break counts down in Moonveil without a pop-up. It won’t affect your completion rate.";
 "rules.banner" = "Using in-app banners until allowed.";
 "rules.allow" = "Allow";
 "rules.appearance" = "Appearance";
@@ -291,6 +294,7 @@
 "focus.edit" = "Customize…";
 "focus.duration" = "Break %@";
 "focus.whileIdle" = "Tracking resumes with activity";
+"focus.recovering" = "Activity stopped. Time tracking is paused and your break will move later.";
 "focus.hint" = "Based on activity. Time away counts as rest.";
 "focus.hourly" = "Hourly usage";
 "focus.previous" = "Previous day";
@@ -318,4 +322,9 @@
 "update.releases" = "GitHub Releases";
 "update.unavailable" = "This build has no configured updater. Download the latest version from GitHub.";
 "update.failed" = "Couldn’t check for updates. Try again later.";
+"update.translocated" = "macOS is running Moonveil from a temporary, read-only location.";
+"update.readOnly" = "Moonveil can’t update on this read-only volume.";
+"update.reopenInstalled" = "Another copy is in Applications. Show it in Finder, click Quit in Moonveil’s sidebar, then open the selected copy. Closing the window leaves Moonveil running.";
+"update.moveFirst" = "Quit Moonveil, then drag it into Applications in Finder. Open it from there before checking for updates.";
+"update.reveal" = "Show in Finder";
 "update.ready" = "Ready to install on quit.";

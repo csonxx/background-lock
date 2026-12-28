@@ -25,6 +25,7 @@ extension EyeDay {
 struct DayPlot: View {
     let day: EyeDay
     let hourly: Bool
+    var fixed = false
     @State private var hover: Double?
     private let tint = Veil.accent
     private let amber = Veil.gold
@@ -55,7 +56,7 @@ struct DayPlot: View {
                                 startPoint: CGPoint(x: x, y: top), endPoint: CGPoint(x: x, y: size.height))
                             context.fill(Path(roundedRect: bar, cornerRadius: 4),
                                          with: sample.use == 0 ? .color(.white.opacity(0.13)) : shade)
-                            if sample.peak > 0 {
+                            if !fixed && sample.peak > 0 {
                                 let peak = CGRect(x: x, y: top, width: bar.width,
                                                   height: size.height * Double(sample.peak) / 3600)
                                 context.fill(Path(roundedRect: peak, cornerRadius: 2), with: .color(amber))
@@ -65,6 +66,7 @@ struct DayPlot: View {
                         var path = Path()
                         var previous = -2
                         for (key, sample) in day.minutes.sorted(by: { $0.key < $1.key }) {
+                            guard sample.fixed != true else { continue }
                             let minute = Double(key) - day.start.timeIntervalSince1970 / 60
                             let point = CGPoint(x: size.width * minute / Double(count * 60),
                                                 y: size.height * (1 - Double(sample.percentage) / 100))
@@ -80,7 +82,7 @@ struct DayPlot: View {
                     }
                 }
                 .overlay {
-                    if day.minutes.isEmpty {
+                    if day.minutes.isEmpty || (!hourly && day.minutes.values.allSatisfy { $0.fixed == true }) {
                         Text(tr("focus.noRecord")).foregroundStyle(Veil.dim)
                     }
                 }
@@ -100,13 +102,14 @@ struct DayPlot: View {
             }.monospacedDigit()
             if let hover, !hours.isEmpty {
                 let bucket = hours[Int(hover * Double(count))]
-                Text(tr("focus.details", MoonlightClock.digits(for: bucket.date),
-                        EyeTime.short(bucket.use), EyeTime.short(bucket.peak))).lineLimit(1)
+                let time = MoonlightClock.digits(for: bucket.date)
+                Text(fixed ? time + " · " + EyeTime.short(bucket.use)
+                     : tr("focus.details", time, EyeTime.short(bucket.use), EyeTime.short(bucket.peak))).lineLimit(1)
             } else {
                 HStack(spacing: 18) {
                     Label(hourly ? tr("focus.use") : tr("eye.fatigue"), systemImage: "circle.fill").imageScale(.small)
                         .foregroundStyle(tint)
-                    if hourly { Label(tr("eye.peak"), systemImage: "circle.fill").imageScale(.small).foregroundStyle(amber) }
+                    if hourly && !fixed { Label(tr("eye.peak"), systemImage: "circle.fill").imageScale(.small).foregroundStyle(amber) }
                     Spacer()
                     Text(hourly ? tr("time.minutes", 60) : "100%")
                 }

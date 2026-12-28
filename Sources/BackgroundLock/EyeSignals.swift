@@ -25,7 +25,7 @@ struct EyeSignals {
     }
 
     func used(within interval: Double, rules: EyeRules) -> Bool {
-        rules.mode == .continuous || age(rules) < interval
+        rules.mode != .smart || age(rules) < interval
     }
 }
 
@@ -38,6 +38,7 @@ struct ActivityWindow {
     /// five-minute absence must not turn the preceding five seconds into work.
     mutating func idleRange(at date: Date, interval: TimeInterval,
                             input: EyeSignals, rules: EyeRules) -> Range<Date>? {
+        if rules.fixed { lastInput = nil; return nil }
         let start = date.addingTimeInterval(-interval)
         guard interval > 0, interval <= 90 else { lastInput = nil; return min(start, date)..<date }
         guard rules.mode == .smart else { lastInput = nil; return nil }

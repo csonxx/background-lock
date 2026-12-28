@@ -1,4 +1,5 @@
 import AppKit
+import Sparkle
 import XCTest
 @testable import BackgroundLock
 
@@ -20,6 +21,59 @@ final class UpdateAndMenuTests: XCTestCase {
             XCTAssertEqual(UpdateMode(checks: mode.checks, downloads: mode.downloads), mode)
         }
         XCTAssertEqual(UpdateMode(checks: false, downloads: true), .manual)
+    }
+
+    func testUpdateLocationUsesTheRunningVolumeInsteadOfTheFolderName() {
+        let installed = URL(fileURLWithPath: "/Applications/Moonveil.app")
+        let temporary = URL(fileURLWithPath: "/private/var/folders/a/AppTranslocation/UUID/d/Moonveil.app")
+        let downloads = URL(fileURLWithPath: "/Users/example/Downloads/Moonveil.app")
+        XCTAssertEqual(UpdateFailure.location(temporary, readOnly: true), .translocated)
+        XCTAssertEqual(UpdateFailure.location(installed, readOnly: true), .readOnly)
+        for url in [installed, temporary, downloads] {
+            XCTAssertNil(UpdateFailure.location(url, readOnly: false))
+        }
+        XCTAssertNil(UpdateFailure.preflight(FileManager.default.temporaryDirectory))
+        XCTAssertTrue(UpdateFailure.translocated.requiresRelaunch)
+        XCTAssertTrue(UpdateFailure.readOnly.requiresRelaunch)
+    }
+
+    func testUpdateFailuresDistinguishLocationFromCancellationAndNetwork() {
+        func classify(_ code: SUError) -> UpdateFailure? {
+            UpdateFailure.classify(NSError(domain: SUSparkleErrorDomain, code: Int(code.rawValue)))
+        }
+        XCTAssertEqual(classify(.runningTranslocated), .translocated)
+        XCTAssertEqual(classify(.runningFromDiskImageError), .readOnly)
+        XCTAssertNil(classify(.noUpdateError))
+        XCTAssertNil(classify(.installationCanceledError))
+        XCTAssertNil(classify(.installationAuthorizeLaterError))
+        XCTAssertNil(UpdateFailure.classify(nil))
+        XCTAssertNil(UpdateFailure.classify(CocoaError(.userCancelled) as NSError))
+        XCTAssertNil(UpdateFailure.classify(URLError(.cancelled) as NSError))
+        let code = Int(SUError.runningTranslocated.rawValue)
+        let problem = UpdateFailure.classify(NSError(domain: NSURLErrorDomain, code: code))
+        XCTAssertEqual(problem, .other(domain: NSURLErrorDomain, code: code))
+        XCTAssertEqual(problem?.requiresRelaunch, false)
+        XCTAssertEqual(classify(.signatureError), .other(domain: SUSparkleErrorDomain,
+                                                        code: Int(SUError.signatureError.rawValue)))
+    }
+
+    func testRevealOnlyOffersAnExistingMoonveilBundle() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func copy(_ group: String, id: String) throws -> URL {
+            let dir = root.appendingPathComponent(group, isDirectory: true)
+            let contents = dir.appendingPathComponent("Moonveil.app/Contents", isDirectory: true)
+            try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+            let info = ["CFBundleIdentifier": id, "CFBundlePackageType": "APPL",
+                        "CFBundleExecutable": "Moonveil", "CFBundleVersion": "15"]
+            try PropertyListEncoder().encode(info).write(to: contents.appendingPathComponent("Info.plist"))
+            return dir
+        }
+        let unrelated = try copy("wrong", id: "example.other")
+        let installed = try copy("Applications", id: "local.backgroundlock")
+        XCTAssertNil(UpdateFailure.installedCopy(in: [root, unrelated]))
+        XCTAssertEqual(UpdateFailure.installedCopy(in: [unrelated, installed]),
+                       installed.appendingPathComponent("Moonveil.app", isDirectory: true))
     }
 
     @MainActor func testSparkleReceivesUpdateSafetyCallbacks() async {

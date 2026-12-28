@@ -125,6 +125,7 @@
 "eye.ok" = "好";
 "eye.smart" = "智慧計時";
 "eye.continuous" = "連續計時";
+"eye.fixed" = "固定間隔";
 "eye.peak" = "滿格時間";
 "eye.rate" = "休息完成率";
 "eye.graph" = "疲勞值變化";
@@ -175,7 +176,7 @@
 "rules.limitHint" = "疲勞值滿格或累計使用達到上限時提醒。短暫閒置不歸零，完整休息後重新累計。";
 "rules.fullIdle" = "閒置多久完全恢復";
 "rules.fatigue" = "兩者都從最後一次操作算起。疲勞值先慢後快地下降，完全恢復後重新計時。";
-"rules.activity" = "活動判斷";
+"rules.activity" = "計時模式";
 "rules.mode" = "模式";
 "rules.pointer" = "滑鼠、觸控式軌跡板和捲動";
 "rules.keyboard" = "鍵盤活動";
@@ -184,6 +185,7 @@
 "rules.noSignals" = "至少開啟一種活動來源才能計時。";
 "rules.smart" = "每 5 秒判斷一次。螢幕變化偵測每 15 秒比較主螢幕縮圖，只在記憶體處理。";
 "rules.continuous" = "適合閱讀或觀影。螢幕喚醒時持續計時，鎖定螢幕、睡眠和密碼遮罩時按休息計算。";
+"rules.fixed" = "依設定的時間輪流工作和休息，不計算疲勞值。沒動鍵盤滑鼠也會計時。鎖定螢幕、睡眠或遮罩時暫停，離開滿一次休息時間後重新計時。";
 "rules.cover" = "護眼提醒不攔截鍵盤和滑鼠。密碼遮罩期間會收起提醒，休息結束不會解鎖。";
 "rules.daily" = "每日用時";
 "rules.notify" = "達到以下用時各提醒一次";
@@ -204,6 +206,7 @@
 "rules.challenge" = "答題跳過";
 "rules.hidden" = "隱藏按鈕";
 "rules.noCountdown" = "通知不啟動倒數計時，不計入完成率。";
+"rules.fixedNotification" = "只發送通知，休息倒數顯示在護眼頁，不計入完成率。";
 "rules.banner" = "未授權通知時使用應用程式內的橫幅。";
 "rules.allow" = "授權通知";
 "rules.appearance" = "提醒外觀";
@@ -291,6 +294,7 @@
 "focus.edit" = "自訂…";
 "focus.duration" = "休息 %@";
 "focus.whileIdle" = "偵測到活動後繼續計時";
+"focus.recovering" = "未偵測到操作，已暫停統計，休息提醒會延後。";
 "focus.hint" = "按使用時間估算，離開時會自動恢復。";
 "focus.hourly" = "每小時用眼";
 "focus.previous" = "前一天";
@@ -318,4 +322,9 @@
 "update.releases" = "查看發行記錄";
 "update.unavailable" = "此版本未啟用更新功能，請到 GitHub 取得最新版本。";
 "update.failed" = "無法檢查更新，請稍後再試。";
+"update.translocated" = "macOS 正從暫時的唯讀位置執行月幕，無法更新。";
+"update.readOnly" = "月幕正在唯讀磁碟上執行，無法更新。";
+"update.reopenInstalled" = "「應用程式」裡已有月幕。先在 Finder 中顯示它，再從月幕左下角結束應用程式，然後按兩下剛才選取的月幕。只關閉視窗不會結束月幕。";
+"update.moveFirst" = "請先從月幕左下角結束應用程式，再用 Finder 把月幕拖到「應用程式」，從那裡開啟後檢查更新。";
+"update.reveal" = "在 Finder 中顯示";
 "update.ready" = "更新已就緒，結束時自動安裝。";

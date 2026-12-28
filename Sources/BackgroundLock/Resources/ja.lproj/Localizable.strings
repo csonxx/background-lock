@@ -125,6 +125,7 @@
 "eye.ok" = "OK";
 "eye.smart" = "スマート";
 "eye.continuous" = "連続";
+"eye.fixed" = "固定間隔";
 "eye.peak" = "100% の時間";
 "eye.rate" = "休憩達成率";
 "eye.graph" = "疲労度の推移";
@@ -175,7 +176,7 @@
 "rules.limitHint" = "疲労度が満タンになるか、累計時間が上限に達すると通知します。短い中断では累計はリセットされません。";
 "rules.fullIdle" = "完全に回復するまで";
 "rules.fatigue" = "どちらも最後の操作から数えます。疲労度は最初はゆっくり、徐々に速く下がり、完全に回復すると累計がリセットされます。";
-"rules.activity" = "操作の検出";
+"rules.activity" = "計測モード";
 "rules.mode" = "モード";
 "rules.pointer" = "マウス、トラックパッド、スクロール";
 "rules.keyboard" = "キーボード";
@@ -184,6 +185,7 @@
 "rules.noSignals" = "計測するには検出項目を1つ以上選んでください。";
 "rules.smart" = "5秒ごとに操作を確認します。画面の変化を検出する場合は、15秒ごとにメモリ内で縮小画像を比較します。";
 "rules.continuous" = "読書や動画の視聴に適しています。スリープ中、画面のロック中、画面を隠している間は休憩として扱います。";
+"rules.fixed" = "操作しなくても設定した間隔で休憩します。疲労度は計算しません。ロック、スリープ、画面を隠している間は一時停止し、休憩時間以上経つと次の作業を最初から始めます。";
 "rules.cover" = "休憩中もキーボードとマウスを使えます。画面を隠すと通知が止まり、休憩が終わっても画面は隠れたままです。";
 "rules.daily" = "1日の使用時間";
 "rules.notify" = "各時間に達したときに1回ずつ通知";
@@ -204,6 +206,7 @@
 "rules.challenge" = "計算してスキップ";
 "rules.hidden" = "ボタンを隠す";
 "rules.noCountdown" = "通知のみの場合、カウントダウンはなく達成率にも含まれません。";
+"rules.fixedNotification" = "通知のみ表示します。休憩の残り時間は「目の休憩」で確認できます。休憩達成率には含めません。";
 "rules.banner" = "許可するまではアプリ内にバナーを表示します。";
 "rules.allow" = "許可";
 "rules.appearance" = "表示";
@@ -291,6 +294,7 @@
 "focus.edit" = "カスタマイズ…";
 "focus.duration" = "休憩 %@";
 "focus.whileIdle" = "操作すると計測を再開します";
+"focus.recovering" = "操作がないため計測を一時停止しています。次の休憩は遅くなります。";
 "focus.hint" = "操作をもとに推定。離席時間は休憩に含まれます。";
 "focus.hourly" = "時間帯別の使用状況";
 "focus.previous" = "前日";
@@ -318,4 +322,9 @@
 "update.releases" = "リリース一覧";
 "update.unavailable" = "このビルドでは自動更新を利用できません。GitHub から最新版を入手できます。";
 "update.failed" = "確認できませんでした。後でもう一度お試しください。";
+"update.translocated" = "macOS が読み出し専用の一時領域からMoonveilを起動したため、更新できません。";
+"update.readOnly" = "読み出し専用のディスクで実行中のため更新できません。";
+"update.reopenInstalled" = "「アプリケーション」にもMoonveilがあります。Finder で表示し、Moonveilの左下からアプリを終了してから、選択したMoonveilを開いてください。ウインドウを閉じるだけでは終了しません。";
+"update.moveFirst" = "Moonveilを終了し、Finder で「アプリケーション」にドラッグしてください。そこから開いて更新を確認してください。";
+"update.reveal" = "Finder で表示";
 "update.ready" = "終了時にインストールします。";

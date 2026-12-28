@@ -1,7 +1,12 @@
 import Foundation
 
 struct EyeRules: Codable, Equatable {
-    enum Mode: String, Codable { case smart, continuous }
+    enum Mode: String, Codable {
+        case smart, continuous, fixed
+        static let choices: [(String, Self)] = [
+            ("eye.smart", .smart), ("eye.continuous", .continuous), ("eye.fixed", .fixed)
+        ]
+    }
     enum Style: String, Codable { case mini, full, notification }
     enum Skip: String, Codable { case button, challenge, hidden }
     enum Theme: String, Codable { case lake, system, light, dark, photo }
@@ -23,7 +28,10 @@ struct EyeRules: Codable, Equatable {
     // Missing fields in pre-0.8.2 preferences must not invalidate the other settings.
     var limitEnabled: Bool?
     var limitMinutes: Int?
-    var usesLimit: Bool { limitEnabled ?? true }
+    var fixed: Bool { mode == .fixed }
+    var usesLimit: Bool { !fixed && (limitEnabled ?? true) }
+    var showsNext: Bool { barNext ?? fixed }
+    var showsDockFatigue: Bool { dock && !fixed }
     var maximumMinutes: Int { min(1440, max(1, limitMinutes ?? max(90, workMinutes))) }
     var pointer = true
     var keyboard = true
@@ -78,6 +86,8 @@ struct EyeMinute: Codable {
     var use = 0
     var peak = 0
     var percentage = 0
+    // Optional for days recorded before fixed intervals existed.
+    var fixed: Bool?
 }
 
 struct EyeDay: Codable {
@@ -99,22 +109,27 @@ struct EyeDay: Codable {
     }
 
     mutating func record(from start: Date, seconds: Int, working: Bool,
-                         initial: Double, workSeconds: Int, recovery: EyeRecovery? = nil) {
+                         initial: Double, workSeconds: Int, recovery: EyeRecovery? = nil, fixed: Bool = false) {
         var offset = 0
-        let untilPeak = Int(ceil(max(0, (1 - initial) * Double(workSeconds) - 0.000001)))
+        let untilPeak = fixed ? 0 : Int(ceil(max(0, (1 - initial) * Double(workSeconds) - 0.000001)))
         while offset < seconds {
             let second = Int(start.timeIntervalSince1970) + offset
             let count = min(seconds - offset, 60 - second % 60)
-            let peakTime = working ? max(0, offset + count - max(offset, untilPeak)) : 0
+            let peakTime = working && !fixed ? max(0, offset + count - max(offset, untilPeak)) : 0
             let work = working ? count : 0
             usage += work
             peak += peakTime
-            let fatigue = recovery?.value(after: offset + count)
-                ?? (initial + Double(offset + count) / Double(workSeconds))
             var sample = minutes[second / 60] ?? EyeMinute()
             sample.use += work
             sample.peak += peakTime
-            sample.percentage = EyeEngine.percent(fatigue)
+            sample.fixed = fixed ? true : nil
+            if fixed {
+                sample.percentage = 0
+            } else {
+                let fatigue = recovery?.value(after: offset + count)
+                    ?? (initial + Double(offset + count) / Double(workSeconds))
+                sample.percentage = EyeEngine.percent(fatigue)
+            }
             minutes[second / 60] = sample
             offset += count
         }
@@ -168,6 +183,8 @@ struct EyeCheckpoint: Codable {
     var date: Date
     var fatigue = 0.0
     var usedSinceRest: Int?
+    // Time resting or away in fixed mode. A missing value identifies a fatigue-based checkpoint.
+    var fixedRestSeconds: Int?
     var recovery: EyeRecovery?
     var pauseUntil: Date?
     var repeatAfter: Date?
@@ -198,6 +215,13 @@ struct EyeEngine {
     var percent: Int { Self.percent(clock.fatigue) }
     var accumulatedSeconds: Int { clock.usedSinceRest ?? 0 }
 
+    /// Entering or leaving fixed mode starts a fresh cycle without changing daily totals.
+    mutating func syncMode(_ rules: EyeRules) {
+        guard rules.fixed != (clock.fixedRestSeconds != nil) else { return }
+        resetAfterRest()
+        clock.fixedRestSeconds = rules.fixed ? 0 : nil
+    }
+
     func reachedLimit(_ rules: EyeRules) -> Bool {
         rules.usesLimit && accumulatedSeconds >= rules.maximumMinutes * 60
     }
@@ -209,20 +233,29 @@ struct EyeEngine {
             clock.date = Date(timeIntervalSince1970: floor(saved.date.timeIntervalSince1970))
         }
         let elapsed = max(0, clock.date.timeIntervalSince(saved.date))
-        clock.fatigue = max(0, min(1, saved.fatigue))
+        clock.pauseUntil = saved.pauseUntil.flatMap { $0 > clock.date ? $0 : nil }
+        syncMode(rules)
+        guard rules.fixed == (saved.fixedRestSeconds != nil) else { return }
+        clock.fatigue = rules.fixed ? 0 : max(0, min(1, saved.fatigue))
         clock.usedSinceRest = min(Int.max / 2, max(0, saved.usedSinceRest ?? 0))
-        if let recovery = saved.recovery, (1...3600).contains(recovery.duration),
+        if !rules.fixed, let recovery = saved.recovery, (1...3600).contains(recovery.duration),
            (0..<recovery.duration).contains(recovery.elapsed), (0...1).contains(recovery.initial) {
             clock.recovery = recovery
         }
-        clock.pauseUntil = saved.pauseUntil.flatMap { $0 > clock.date ? $0 : nil }
         clock.repeatAfter = saved.repeatAfter
         clock.snoozedUntil = saved.snoozedUntil
-        if elapsed >= 1 { recover(seconds: Int(min(elapsed, 3600)), idle: false, rules: rules) }
+        let gap = Int(min(elapsed, 3600))
+        if rules.fixed {
+            clock.fixedRestSeconds = min(3600, max(0, saved.fixedRestSeconds ?? 0))
+            fixedAbsence(seconds: gap, rules: rules)
+        } else if gap > 0 {
+            recover(seconds: gap, idle: false, rules: rules)
+        }
         clock.warned = saved.warned && remaining(rules) <= 60
     }
 
     func remaining(_ rules: EyeRules) -> Int {
+        if rules.fixed { return max(0, rules.workSeconds - accumulatedSeconds) }
         let natural = max(0, Int(ceil((1 - clock.fatigue) * Double(rules.workSeconds) - 0.000001)))
         guard rules.usesLimit else { return natural }
         return min(natural, max(0, rules.maximumMinutes * 60 - accumulatedSeconds))
@@ -238,15 +271,17 @@ struct EyeEngine {
 
     func canSnooze(_ rules: EyeRules) -> Bool {
         currentBreak?.automatic == true && rules.enabled && rules.reminders && rules.skip == .button &&
-            (clock.fatigue > 0 || reachedLimit(rules)) && clock.pauseUntil == nil
+            (rules.fixed || clock.fatigue > 0 || reachedLimit(rules)) && clock.pauseUntil == nil
     }
 
     mutating func snooze(_ rules: EyeRules) {
         guard canSnooze(rules), let session = currentBreak else { return }
-        if let index = archived.lastIndex(where: { $0.start == calendar.startOfDay(for: session.start) }) {
-            archived[index].deferred = (archived[index].deferred ?? 0) + 1
-        } else {
-            day.deferred = (day.deferred ?? 0) + 1
+        if session.style != .notification {
+            if let index = archived.lastIndex(where: { $0.start == calendar.startOfDay(for: session.start) }) {
+                archived[index].deferred = (archived[index].deferred ?? 0) + 1
+            } else {
+                day.deferred = (day.deferred ?? 0) + 1
+            }
         }
         currentBreak = nil
         clock.repeatAfter = nil
@@ -257,17 +292,20 @@ struct EyeEngine {
 
     mutating func start(_ rules: EyeRules, manual: Bool = false, minutes: Int? = nil) {
         guard rules.enabled, currentBreak == nil else { return }
+        syncMode(rules)
         let style = manual && rules.style == .notification ? EyeRules.Style.mini : rules.style
         day.reminders += 1
         clock.snoozedUntil = nil
-        clock.repeatAfter = clock.date.addingTimeInterval(Double(rules.repeatMinutes * 60))
-        guard style != .notification else { return }
-        day.popups += 1
+        clock.repeatAfter = rules.fixed ? nil : clock.date.addingTimeInterval(Double(rules.repeatMinutes * 60))
+        // Notification-only fixed breaks keep time without opening a panel or claiming completion.
+        guard style != .notification || rules.fixed else { return }
+        if style != .notification { day.popups += 1 }
         var duration = rules.restSeconds
         if manual, let minutes, EyeQuickActions.breaks.contains(minutes) {
             duration = minutes * 60
         }
         // A one-off break owns its duration without changing the saved plan.
+        if rules.fixed { clock.fixedRestSeconds = 0 }
         clock.recovery = nil
         currentBreak = EyeBreak(start: clock.date, end: clock.date.addingTimeInterval(Double(duration)),
                                 style: style, challenge: Int.random(in: 11...79), automatic: !manual,
@@ -278,6 +316,10 @@ struct EyeEngine {
         guard let session = currentBreak, rules.skip != .hidden else { return }
         if rules.skip == .challenge && answer != session.challenge + 17 { return }
         interrupt()
+        if rules.fixed {
+            if session.automatic { resetAfterRest() }
+            return
+        }
         // A manual rest can finish recovery before its countdown ends.
         clock.repeatAfter = clock.fatigue == 0 && !reachedLimit(rules)
             ? nil : clock.date.addingTimeInterval(Double(rules.repeatMinutes * 60))
@@ -285,10 +327,11 @@ struct EyeEngine {
 
     mutating func interrupt() {
         guard let session = currentBreak else { return }
+        currentBreak = nil
+        guard session.style != .notification else { return }
         if let index = archived.lastIndex(where: { calendar.isDate($0.start, inSameDayAs: session.start) }) {
             archived[index].skipped += 1
         } else { day.skipped += 1 }
-        currentBreak = nil
     }
 
     /// Call at input sampling boundaries and before changes of mode or screen state.
@@ -299,23 +342,26 @@ struct EyeEngine {
             clock = EyeCheckpoint(date: now)
             return []
         }
+        syncMode(rules)
         var events: [Event] = []
         // Never re-bill the same wall-clock interval or roll a saved day backwards.
         if now < clock.date { interrupt(); return [] }
         if away { interrupt() }
         if let end = clock.pauseUntil, now >= end { clock.pauseUntil = nil }
-        // Wake-ups can jump by days. Never bill an unsampled gap as work.
+        // Fixed time needs no input sample. Explicit sleep/lock events still take priority.
+        // Bound clock jumps so a bad wall clock cannot generate years of minute records.
         let gap = now.timeIntervalSince(clock.date)
+        let maxGap: TimeInterval = rules.fixed ? 86400 : 3600
         // A delayed timer can span both the end of a break and fresh activity.
         // Settle the countdown at its deadline before charging the remainder.
-        if let end = currentBreak?.end, end > clock.date, end < now, gap <= 3600 {
+        if let end = currentBreak?.end, end > clock.date, end < now, gap <= maxGap {
             events += advance(to: end, active: false, away: false, available: false, rules: rules)
             events += advance(to: now, active: active && gap <= 90, away: false,
                               available: available, rules: rules)
             return events
         }
-        let working = active && !away && currentBreak == nil && gap > 0 && gap <= 90
-        if gap > 3600 {
+        let working = !away && currentBreak == nil && gap > 0 && (rules.fixed || (active && gap <= 90))
+        if gap > maxGap {
             interrupt()
             resetAfterRest()
             clock.date = now
@@ -331,14 +377,26 @@ struct EyeEngine {
                 recovery = nil
                 clock.recovery = nil
                 clock.usedSinceRest = accumulatedSeconds + seconds
-                clock.fatigue = min(1, clock.fatigue + Double(seconds) / Double(rules.workSeconds))
-                if percent == 100 { clock.fatigue = 1 }
+                if rules.fixed {
+                    clock.fixedRestSeconds = 0
+                } else {
+                    clock.fatigue = min(1, clock.fatigue + Double(seconds) / Double(rules.workSeconds))
+                    if percent == 100 { clock.fatigue = 1 }
+                }
+            } else if rules.fixed {
+                recovery = nil
+                if away {
+                    fixedAbsence(seconds: seconds, rules: rules)
+                } else if let session = currentBreak {
+                    // If the screen locks mid-break, time already rested still counts.
+                    clock.fixedRestSeconds = Int(clock.date.timeIntervalSince(session.start)) + seconds
+                }
             } else {
                 let idle = !away && currentBreak == nil && rules.mode == .smart
                 recovery = recover(seconds: seconds, idle: idle, rules: rules)
             }
             day.record(from: clock.date, seconds: seconds, working: working, initial: initial,
-                       workSeconds: rules.workSeconds, recovery: recovery)
+                       workSeconds: rules.workSeconds, recovery: recovery, fixed: rules.fixed)
             clock.date.addTimeInterval(Double(seconds))
         }
         if let session = currentBreak, now >= session.end {
@@ -366,6 +424,12 @@ struct EyeEngine {
         return events
     }
 
+    private mutating func fixedAbsence(seconds: Int, rules: EyeRules) {
+        let total = (clock.fixedRestSeconds ?? 0) + seconds
+        if total >= rules.restSeconds { resetAfterRest() }
+        else { clock.fixedRestSeconds = total }
+    }
+
     @discardableResult
     private mutating func recover(seconds: Int, idle: Bool, rules: EyeRules) -> EyeRecovery {
         let start = clock.recovery ?? EyeRecovery(initial: clock.fatigue,
@@ -385,6 +449,7 @@ struct EyeEngine {
     private mutating func resetAfterRest() {
         clock.fatigue = 0
         clock.usedSinceRest = 0
+        if clock.fixedRestSeconds != nil { clock.fixedRestSeconds = 0 }
         clock.recovery = nil
         clock.warned = false
         clock.repeatAfter = nil
@@ -399,14 +464,15 @@ struct EyeEngine {
     }
 
     private mutating func complete(_ session: EyeBreak) {
+        resetAfterRest()
+        currentBreak = nil
+        guard session.style != .notification else { return }
         // The denominator and numerator belong to the same day even across midnight.
         if let index = archived.lastIndex(where: { calendar.isDate($0.start, inSameDayAs: session.start) }) {
             archived[index].completed += 1
         } else {
             day.completed += 1
         }
-        resetAfterRest()
-        currentBreak = nil
     }
 }
 

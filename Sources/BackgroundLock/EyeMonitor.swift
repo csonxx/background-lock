@@ -156,6 +156,7 @@ final class EyeMonitor: NSObject {
              previous.idleGrace != rules.idleGrace || previous.idleReset != rules.idleReset ||
              previous.usesLimit != rules.usesLimit || previous.maximumMinutes != rules.maximumMinutes) {
             tick(force: true, notify: false, previous: previous)
+            engine.syncMode(rules)
             activity = ActivityWindow()
             working = false
             save()
@@ -186,8 +187,8 @@ final class EyeMonitor: NSObject {
             save()
         }
         if !rules.screenChanges || rules.mode != .smart { signals.reset(); visualUnavailable = false }
-        if startup || previous.dock != rules.dock || previous.enabled != rules.enabled {
-            NSApp.setActivationPolicy(rules.enabled && rules.dock ? .regular : .accessory)
+        if startup || previous.showsDockFatigue != rules.showsDockFatigue || previous.enabled != rules.enabled {
+            NSApp.setActivationPolicy(rules.enabled && rules.showsDockFatigue ? .regular : .accessory)
         }
         if startup || previous.shortcuts != rules.shortcuts || previous.enabled != rules.enabled ||
             previous.skip != rules.skip {
@@ -230,7 +231,7 @@ final class EyeMonitor: NSObject {
 
         if interval < 0 && session == nil { return }
         let workInterval = min(interval, date.timeIntervalSince(session?.end ?? engine.clock.date))
-        let idle = away.isEmpty && workInterval > 0
+        let idle = !rules.fixed && away.isEmpty && workInterval > 0
             ? activity.idleRange(at: date, interval: workInterval,
                                  input: EyeSignals.read(visualChange: signals.consume()), rules: rules) : nil
         let active = away.isEmpty && workInterval > 0 && idle?.upperBound != date
@@ -272,19 +273,19 @@ final class EyeMonitor: NSObject {
             case .advance: lines.append(tr("eye.advance"))
             case .daily(let hours): lines.append(tr("eye.daily", hours))
             case .reminder:
-                if engine.currentBreak == nil {
+                if engine.currentBreak == nil || engine.currentBreak?.style == .notification {
                     let reason = engine.reachedLimit(rules) ? tr("focus.limitReached") + " · " : ""
                     lines.append(reason + rules.reminder + " · " + rules.duration)
                 } else { presentBreak() }
             case .finished:
-                if rules.sound { NSSound(named: "Glass")?.play() }
+                if rules.sound && rules.style != .notification { NSSound(named: "Glass")?.play() }
             }
         }
         if !lines.isEmpty { reminders?.notice(lines.joined(separator: "\n")) }
     }
 
     func presentBreak() {
-        guard let session = engine.currentBreak, away.isEmpty, let artwork else { return }
+        guard let session = engine.currentBreak, session.style != .notification, away.isEmpty, let artwork else { return }
         signals.reset()
         activity = ActivityWindow()
         working = false

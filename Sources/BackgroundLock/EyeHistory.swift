@@ -130,7 +130,8 @@ struct EyeHistory {
             guard let day = try day(start: date) else { continue }
             for (key, minute) in day.minutes.sorted(by: { $0.key < $1.key }) {
                 let time = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(key * 60)))
-                csv += "\(time),\(minute.percentage),\(minute.use > 0 ? 1 : 0),\(minute.use),\(minute.peak)\n"
+                let fatigue = minute.fixed == true ? "" : String(minute.percentage)
+                csv += "\(time),\(fatigue),\(minute.use > 0 ? 1 : 0),\(minute.use),\(minute.peak)\n"
             }
         }
         try Data(csv.utf8).write(to: target, options: .atomic)

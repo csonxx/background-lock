@@ -61,7 +61,9 @@ struct EyeTrends: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 14) {
                     metricButton("history.usage", EyeTime.short(total.usage), "clock", 0)
-                    metricButton("eye.peak", EyeTime.short(total.peak), "sun.max", 1)
+                    if !monitor.rules.fixed {
+                        metricButton("eye.peak", EyeTime.short(total.peak), "sun.max", 1)
+                    }
                     metricButton("eye.rate", total.rate.map { "\($0)%" } ?? "—", "checkmark.circle", 2)
                 }
                 Divider().padding(.bottom, 18)

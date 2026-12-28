@@ -96,10 +96,10 @@ final class InterfaceTests: XCTestCase {
 
         // Send clicks to the view under the pointer. Hidden windows discard sendEvent.
         // The mouse-up stays in this test process, including during button tracking.
-        func click(_ top: CGFloat) async throws {
+        func click(_ top: CGFloat, x: CGFloat = 92) async throws {
             try await Task.sleep(for: .milliseconds(120))
             content.layoutSubtreeIfNeeded()
-            let point = NSPoint(x: 92, y: content.bounds.height - top)
+            let point = NSPoint(x: x, y: content.bounds.height - top)
             let hit = try XCTUnwrap(content.superview?.hitTest(point))
             let time = ProcessInfo.processInfo.systemUptime
             let down = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [],
@@ -125,6 +125,17 @@ final class InterfaceTests: XCTestCase {
                     let context = "\(language) black=\(black) destination=\(page)"
                     try await click(top)
                     XCTAssertEqual(state.eye.page, page, context)
+                    // Change the plan in one page, then change it back from the other.
+                    if language == .chinese && !black {
+                        if page == .today {
+                            try await click(621, x: 810)
+                            XCTAssertEqual(state.eye.rules.mode, .fixed)
+                        } else if page == .rules {
+                            XCTAssertEqual(state.eye.rules.mode, .fixed)
+                            try await click(381, x: 294)
+                            XCTAssertEqual(state.eye.rules.mode, .smart)
+                        }
+                    }
                     try await click(134)
                     XCTAssertEqual(state.eye.page, .cover, context)
                 }
@@ -275,6 +286,23 @@ final class InterfaceTests: XCTestCase {
                 if page == .today { try await resized(wide, "Wide" + name, dashboard) }
             }
         }
+        var fixedRules = rules
+        fixedRules.mode = .fixed
+        var fixedEngine = EyeEngine(now: start)
+        _ = fixedEngine.advance(to: start.addingTimeInterval(1680), active: false, away: false,
+                                available: true, rules: fixedRules)
+        let fixed = EyeMonitor(engine: fixedEngine, readDate: { fixedEngine.clock.date })
+        fixed.rules = fixedRules
+        let fixedPanel = ControlPanel(state: ControlState(eye: fixed), artwork: artwork) { _ in
+            XCTFail("Unexpected fixed timer preview action")
+        }
+        dashboard.rootView = fixedPanel
+        for (name, page) in [("FixedTimer", EyeMonitor.Page.today), ("FixedSettings", .rules)] {
+            fixed.page = page
+            try await Task.sleep(for: .milliseconds(200))
+            try capture(name, content: dashboard)
+            if checkSizes { try await resized(compact, "Compact" + name, dashboard) }
+        }
         let restStart = Date()
         let rest = EyeBreak(start: restStart, end: restStart.addingTimeInterval(300), style: .mini, challenge: 31)
         let reminder = NSHostingView(rootView: EyeRestView(session: rest, rules: rules,
@@ -287,6 +315,23 @@ final class InterfaceTests: XCTestCase {
         XCTAssertEqual(reminder.bounds.size, EyeRestView.miniSize)
         try capture("EyeRest", content: reminder)
         XCTAssertFalse(window.isVisible)
+
+        for hasCopy in [false, true] {
+            let installed = hasCopy ? URL(fileURLWithPath: "/Applications/Moonveil.app") : nil
+            let location = URL(fileURLWithPath: "/private/var/folders/test/T/AppTranslocation/12345678-1234-1234-1234-123456789000/d/Moonveil.app")
+            let help = UpdateLocationHelp(translocated: true, running: location, installed: installed)
+                .frame(width: 352, alignment: .leading).padding(18).background(Veil.surface)
+                .environment(\.locale, Localization.shared.locale).environment(\.colorScheme, .dark)
+            let host = NSHostingView(rootView: help)
+            let size = host.fittingSize
+            XCTAssertEqual(size.width, 388, accuracy: 1)
+            XCTAssertLessThan(size.height, 420)
+            let popup = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                                 styleMask: .borderless, backing: .buffered, defer: false)
+            popup.contentView = host
+            try capture(hasCopy ? "UpdateInstalled" : "UpdateMove", content: host)
+            XCTAssertFalse(popup.isVisible)
+        }
 
         let dialogs: [(String, SetupDialog.Purpose)] = [
             ("Password", .password(tr("pin.cover"))), ("TrialCode", .trial("123456"))

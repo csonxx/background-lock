@@ -102,7 +102,10 @@ struct Sidebar: View {
             Button { showUpdates.toggle() } label: {
                 utility("arrow.triangle.2.circlepath", tr("update.title"))
                     .overlay(alignment: .trailing) {
-                        if state.updates.pending {
+                        if state.updates.failure?.requiresRelaunch == true {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(Veil.gold).font(.caption).padding(.trailing, 5)
+                        } else if state.updates.pending {
                             Circle().fill(Veil.accent).frame(width: 7, height: 7).padding(.trailing, 5)
                         }
                     }

@@ -125,6 +125,7 @@
 "eye.ok" = "好";
 "eye.smart" = "智能计时";
 "eye.continuous" = "连续计时";
+"eye.fixed" = "固定间隔";
 "eye.peak" = "满格时长";
 "eye.rate" = "休息完成率";
 "eye.graph" = "疲劳值变化";
@@ -175,7 +176,7 @@
 "rules.limitHint" = "疲劳值满格或累计使用达到上限时提醒。短暂空闲不清零，完整休息后重新累计。";
 "rules.fullIdle" = "空闲多久完全恢复";
 "rules.fatigue" = "两项都从最后一次操作算起。疲劳值先慢后快地下降，完全恢复后重新计时。";
-"rules.activity" = "活动判断";
+"rules.activity" = "计时模式";
 "rules.mode" = "模式";
 "rules.pointer" = "鼠标、触控板和滚动";
 "rules.keyboard" = "键盘活动";
@@ -184,6 +185,7 @@
 "rules.noSignals" = "至少开启一种活动来源才能计时。";
 "rules.smart" = "每 5 秒判断一次。屏幕变化检测每 15 秒比较主屏缩略图，只在内存处理。";
 "rules.continuous" = "适合阅读或观影。屏幕唤醒时持续计时，锁屏、睡眠和密码遮屏时按休息计算。";
+"rules.fixed" = "按设定时长轮流工作和休息，不算疲劳值。不动键鼠也计时。锁屏、睡眠或遮屏时暂停，离开满一次休息时长后重新计时。";
 "rules.cover" = "护眼提醒不拦截键鼠。密码遮屏期间会收起提醒，休息结束不会解锁。";
 "rules.daily" = "每日用时";
 "rules.notify" = "达到以下用时各提醒一次";
@@ -204,6 +206,7 @@
 "rules.challenge" = "答题跳过";
 "rules.hidden" = "隐藏按钮";
 "rules.noCountdown" = "通知不启动倒计时，不计入完成率。";
+"rules.fixedNotification" = "只发通知，休息倒计时在护眼页显示，不计入完成率。";
 "rules.banner" = "未授权通知时使用应用横幅。";
 "rules.allow" = "授权通知";
 "rules.appearance" = "提醒外观";
@@ -291,6 +294,7 @@
 "focus.edit" = "自定义…";
 "focus.duration" = "休息 %@";
 "focus.whileIdle" = "检测到活动后继续计时";
+"focus.recovering" = "没检测到操作，已暂停统计，休息提醒会往后推。";
 "focus.hint" = "按使用时间估算，离开时会自动恢复。";
 "focus.hourly" = "每小时用眼";
 "focus.previous" = "前一天";
@@ -318,4 +322,9 @@
 "update.releases" = "查看发布记录";
 "update.unavailable" = "此版本未启用更新组件。可在 GitHub 获取最新版本。";
 "update.failed" = "检查更新失败，请稍后再试。";
+"update.translocated" = "macOS 正从临时只读位置运行月幕，无法更新。";
+"update.readOnly" = "月幕正在只读磁盘上运行，无法更新。";
+"update.reopenInstalled" = "「应用程序」里已有月幕。先在访达中定位它，再点月幕左下角的「退出应用」，然后双击刚才选中的月幕。只关窗口不会退出。";
+"update.moveFirst" = "请先点月幕左下角的「退出应用」，再用访达把月幕拖进「应用程序」，从那里打开后检查更新。";
+"update.reveal" = "在访达中显示";
 "update.ready" = "已准备好，退出时自动安装。";

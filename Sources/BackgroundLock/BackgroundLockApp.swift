@@ -263,20 +263,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         var parts: [String] = []
         let visible = rules.enabled && !hidden
         if visible {
-            if rules.barFatigue { parts.append("\(engine.percent)%") }
-            if rules.barNext == true {
+            if !rules.fixed && rules.barFatigue { parts.append("\(engine.percent)%") }
+            if rules.showsNext {
                 if let session = engine.currentBreak {
                     parts.append("☕︎ " + MoonlightClock.digits(for: session.end))
                 } else if let until = engine.clock.pauseUntil {
                     parts.append("Ⅱ " + MoonlightClock.digits(for: until))
                 } else if let due = engine.nextReminder(rules) {
-                    let active = rules.mode == .continuous || eye.working || engine.clock.snoozedUntil != nil
+                    let active = rules.mode != .smart || eye.working || engine.clock.snoozedUntil != nil
                     parts.append(active ? "◷ " + MoonlightClock.digits(for: due) : "◷ —")
                 }
             }
             if rules.barUsage { parts.append(EyeTime.short(engine.day.usage)) }
             if rules.barCount { parts.append(tr("eye.count", engine.day.reminders)) }
-            statusItem.button?.toolTip = tr("eye.status", engine.percent, EyeTime.short(engine.day.usage))
+            let usage = EyeTime.short(engine.day.usage)
+            statusItem.button?.toolTip = rules.fixed ? tr("eye.screenTime", usage) : tr("eye.status", engine.percent, usage)
         }
         let label = parts.joined(separator: " · ")
         let color: NSColor
@@ -288,7 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         statusItem.button?.attributedTitle = NSAttributedString(string: label, attributes: [
             .foregroundColor: color, .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         ])
-        NSApp.dockTile.badgeLabel = visible && rules.dock ? "\(engine.percent)%" : nil
+        NSApp.dockTile.badgeLabel = visible && rules.showsDockFatigue ? "\(engine.percent)%" : nil
     }
 
     @discardableResult

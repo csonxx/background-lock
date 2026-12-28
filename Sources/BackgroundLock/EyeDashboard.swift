@@ -56,8 +56,8 @@ private struct EyeToday: View {
             }
             Spacer(minLength: 14)
             VStack(spacing: 7) {
-                if rules.enabled && rules.usesLimit && engine.currentBreak == nil {
-                    Text(tr("focus.accumulated", engine.accumulatedSeconds / 60, rules.maximumMinutes))
+                if rules.enabled && (rules.usesLimit || (rules.fixed && rules.reminders)) && engine.currentBreak == nil {
+                    Text(tr("focus.accumulated", engine.accumulatedSeconds / 60, rules.fixed ? rules.workMinutes : rules.maximumMinutes))
                         .font(.system(size: 14, weight: .semibold)).monospacedDigit()
                 }
                 Text(hint).font(.system(size: 13)).lineLimit(3).foregroundStyle(.white.opacity(0.84))
@@ -91,18 +91,18 @@ private struct EyeToday: View {
         let session = engine.currentBreak
         let progress = session.map {
             min(1, Double($0.remaining(now)) / max(1, $0.end.timeIntervalSince($0.start)))
-        } ?? engine.clock.fatigue
+        } ?? (rules.fixed ? min(1, Double(engine.accumulatedSeconds) / Double(rules.workSeconds)) : engine.clock.fatigue)
         let due = engine.nextReminder(rules)
-        let running = monitor.working || rules.mode == .continuous || engine.clock.snoozedUntil != nil
+        let running = monitor.working || rules.mode != .smart || engine.clock.snoozedUntil != nil
         let reference = running ? now : engine.clock.date
         let seconds = session?.remaining(now) ?? due.map { max(0, Int(ceil($0.timeIntervalSince(reference)))) }
         let caption = !rules.enabled ? "rules.work" :
-            session != nil ? "eye.resting" : seconds == nil ? "eye.fatigue" : "focus.next"
+            session != nil ? "eye.resting" : seconds == nil ? (rules.fixed ? "history.usage" : "eye.fatigue") : "focus.next"
         let value = !rules.enabled ? EyeTime.countdown(rules.workSeconds) :
-            seconds.map(EyeTime.countdown) ?? "\(engine.percent)%"
-        let detail = !rules.enabled || session != nil ? tr("focus.duration", EyeRules.duration(session?.duration ?? rules.restSeconds)) :
+            seconds.map(EyeTime.countdown) ?? (rules.fixed ? EyeTime.short(engine.day.usage) : "\(engine.percent)%")
+        let detail = !rules.enabled || session != nil || rules.fixed ? tr("focus.duration", EyeRules.duration(session?.duration ?? rules.restSeconds)) :
             due == nil ? tr("focus.tracking") : tr("focus.percent", engine.percent)
-        let atLimit = engine.percent == 100 && session == nil
+        let atLimit = !rules.fixed && engine.percent == 100 && session == nil
         let colors = atLimit ? [Veil.gold, Veil.gold] : [Veil.accent, Veil.lilac, Veil.accent]
         return ZStack {
             Circle().fill(Veil.background.opacity(0.45))
@@ -146,7 +146,7 @@ private struct EyeToday: View {
         if !rules.reminders { return tr("focus.tracking") }
         if engine.clock.pauseUntil != nil { return tr("focus.paused") }
         if engine.clock.snoozedUntil != nil { return tr("focus.delayed") }
-        if rules.mode == .continuous || monitor.working { return tr("focus.active") }
+        if rules.mode != .smart || monitor.working { return tr("focus.active") }
         return tr(engine.accumulatedSeconds == 0 && engine.percent == 0 ? "focus.pending" : "focus.idleNow")
     }
 
@@ -162,9 +162,11 @@ private struct EyeToday: View {
             return tr("rules.noSignals")
         }
         if let delay = engine.clock.snoozedUntil { return tr("focus.nextAt", MoonlightClock.digits(for: delay)) }
-        if !monitor.working && rules.mode == .smart { return tr("focus.whileIdle") }
+        if !monitor.working && rules.mode == .smart {
+            return tr(engine.accumulatedSeconds > 0 ? "focus.recovering" : "focus.whileIdle")
+        }
         guard let due = engine.nextReminder(rules) else { return tr("focus.hint") }
-        return tr("focus.since", MoonlightClock.digits(for: due))
+        return tr(rules.fixed ? "focus.nextAt" : "focus.since", MoonlightClock.digits(for: due))
     }
 
     @ViewBuilder private var controls: some View {
@@ -212,11 +214,8 @@ private struct EyeToday: View {
                     }.foregroundStyle(Veil.accent)
                 }.buttonStyle(.plain)
             }
-            HStack {
-                Segments(title: "rules.mode", selection: $monitor.rules.mode,
-                         choices: [("eye.smart", .smart), ("eye.continuous", .continuous)])
-                    .frame(maxWidth: 232)
-                Spacer(minLength: 6)
+            HStack(spacing: 10) {
+                Segments(title: "rules.mode", selection: $monitor.rules.mode, choices: EyeRules.Mode.choices)
                 Menu {
                     ForEach(BreakPlan.allCases, id: \.self) { plan in
                         Button(plan.title) { monitor.rules = plan.applying(to: rules) }
@@ -256,7 +255,7 @@ private struct DayReport: View {
             }
             HStack(spacing: 12) {
                 metric("history.usage", EyeTime.short(day.usage), "clock", Veil.accent)
-                metric("eye.peak", EyeTime.short(day.peak), "sun.max", Veil.gold)
+                if !monitor.rules.fixed { metric("eye.peak", EyeTime.short(day.peak), "sun.max", Veil.gold) }
                 metric("eye.rate", day.completionRate.map { "\($0)%" } ?? "—", "checkmark.circle", Veil.mint)
             }.padding(.vertical, 3)
             HStack(spacing: 5) {
@@ -273,10 +272,14 @@ private struct DayReport: View {
                 Text(comparison).font(.system(size: 12)).foregroundStyle(Veil.dim)
                     .lineLimit(2).minimumScaleFactor(0.86)
                 Spacer(minLength: 4)
-                Segments(title: "history.unit", selection: $hourly,
-                         choices: [("focus.hourly", true), ("eye.graph", false)]).frame(width: 216)
+                if monitor.rules.fixed {
+                    Text(tr("focus.hourly")).foregroundStyle(Veil.dim)
+                } else {
+                    Segments(title: "history.unit", selection: $hourly,
+                             choices: [("focus.hourly", true), ("eye.graph", false)]).frame(width: 216)
+                }
             }
-            DayPlot(day: day, hourly: hourly)
+            DayPlot(day: day, hourly: hourly || monitor.rules.fixed, fixed: monitor.rules.fixed)
                 .id(date).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(20).eyeCard()

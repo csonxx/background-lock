@@ -101,7 +101,9 @@ struct EyeSettings: View {
         section(tr("rules.schedule"), "timer", Veil.accent) {
             number(tr("rules.work"), $monitor.rules.workMinutes, 1...240, tr("rules.minutes"))
             number(tr("rules.rest"), $monitor.rules.restSeconds, 10...3600, tr("rules.seconds"))
-            number(tr("rules.repeat"), $monitor.rules.repeatMinutes, 1...120, tr("rules.minutes"))
+            if !rules.fixed {
+                number(tr("rules.repeat"), $monitor.rules.repeatMinutes, 1...120, tr("rules.minutes"))
+            }
             HStack {
                 ForEach(BreakPlan.allCases, id: \.self) { plan in
                     let preset = plan.applying(to: rules)
@@ -118,13 +120,15 @@ struct EyeSettings: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
-            Divider()
-            toggle(tr("rules.limit"), Binding(get: { rules.usesLimit }, set: { monitor.rules.limitEnabled = $0 }))
-            if rules.usesLimit {
-                number(tr("rules.limitAfter"), Binding(get: { rules.maximumMinutes }, set: {
-                    monitor.rules.limitMinutes = $0
-                }), 1...1440, tr("rules.minutes"))
-                note(tr("rules.limitHint"))
+            if !rules.fixed {
+                Divider()
+                toggle(tr("rules.limit"), Binding(get: { rules.usesLimit }, set: { monitor.rules.limitEnabled = $0 }))
+                if rules.usesLimit {
+                    number(tr("rules.limitAfter"), Binding(get: { rules.maximumMinutes }, set: {
+                        monitor.rules.limitMinutes = $0
+                    }), 1...1440, tr("rules.minutes"))
+                    note(tr("rules.limitHint"))
+                }
             }
         }
     }
@@ -132,7 +136,7 @@ struct EyeSettings: View {
     private var detection: some View {
         section(tr("rules.activity"), "waveform.path.ecg", Veil.mint) {
             Segments(title: "rules.mode", selection: $monitor.rules.mode,
-                     choices: [("eye.smart", .smart), ("eye.continuous", .continuous)])
+                     choices: EyeRules.Mode.choices)
             if rules.mode == .smart {
                 toggle(tr("rules.pointer"), $monitor.rules.pointer)
                 toggle(tr("rules.keyboard"), $monitor.rules.keyboard)
@@ -150,7 +154,7 @@ struct EyeSettings: View {
                 note(tr("rules.fatigue"))
                 note(tr("rules.smart"))
             } else {
-                note(tr("rules.continuous"))
+                note(tr(rules.fixed ? "rules.fixed" : "rules.continuous"))
             }
             note(tr("rules.cover"))
         }
@@ -179,7 +183,7 @@ struct EyeSettings: View {
                     Text(tr("rules.hidden")).tag(EyeRules.Skip.hidden)
                 }.pickerStyle(.menu).buttonStyle(.borderless).tint(Veil.accent)
             } else {
-                note(tr("rules.noCountdown"))
+                note(tr(rules.fixed ? "rules.fixedNotification" : "rules.noCountdown"))
             }
             if rules.enabled && !monitor.notificationAllowed {
                 HStack {
@@ -214,11 +218,11 @@ struct EyeSettings: View {
 
     private var system: some View {
         section(tr("rules.system"), "menubar.rectangle", Veil.accent) {
-            toggle(tr("rules.percent"), $monitor.rules.barFatigue)
-            toggle(tr("rules.next"), Binding(get: { rules.barNext == true }, set: { monitor.rules.barNext = $0 }))
+            if !rules.fixed { toggle(tr("rules.percent"), $monitor.rules.barFatigue) }
+            toggle(tr("rules.next"), Binding(get: { rules.showsNext }, set: { monitor.rules.barNext = $0 }))
             toggle(tr("rules.usage"), $monitor.rules.barUsage)
             toggle(tr("rules.count"), $monitor.rules.barCount)
-            toggle(tr("rules.dock"), $monitor.rules.dock)
+            if !rules.fixed { toggle(tr("rules.dock"), $monitor.rules.dock) }
             toggle(tr("rules.keys"), $monitor.rules.shortcuts)
             if rules.shortcuts {
                 note(tr("rules.keyHelp"))
