@@ -37,7 +37,17 @@ final class EyeMonitor: NSObject {
     private(set) var photo: NSImage?
     private(set) var history: [EyeSummary] = []
     private(set) var loading = false
-    var issue: String?
+    // An error may be raised before the user switches languages and opens Eye Breaks.
+    struct Issue {
+        let key: String
+        var count: Int? = nil
+
+        @MainActor var message: String {
+            if let count { return tr(key, count) }
+            return tr(key)
+        }
+    }
+    var issue: Issue?
     @ObservationIgnored private var attached = false
     @ObservationIgnored private var away: Set<Absence> = []
     @ObservationIgnored private var timer: Timer?
@@ -93,11 +103,11 @@ final class EyeMonitor: NSObject {
         } catch {
             engine = EyeEngine(now: date)
             unreadableDay = today
-            issue = tr("error.today")
+            issue = Issue(key: "error.today")
         }
         if let prior = Calendar.current.date(byAdding: .day, value: -1, to: today) {
             do { yesterday = try store.day(start: prior)?.usage }
-            catch { issue = tr("error.yesterday") }
+            catch { issue = Issue(key: "error.yesterday") }
         }
     }
 
@@ -143,7 +153,8 @@ final class EyeMonitor: NSObject {
             (!rules.enabled || previous.mode != rules.mode || previous.workMinutes != rules.workMinutes ||
              previous.restSeconds != rules.restSeconds || previous.pointer != rules.pointer ||
              previous.keyboard != rules.keyboard || previous.screenChanges != rules.screenChanges ||
-             previous.idleGrace != rules.idleGrace) {
+             previous.idleGrace != rules.idleGrace || previous.idleReset != rules.idleReset ||
+             previous.usesLimit != rules.usesLimit || previous.maximumMinutes != rules.maximumMinutes) {
             tick(force: true, notify: false, previous: previous)
             activity = ActivityWindow()
             working = false
@@ -193,7 +204,7 @@ final class EyeMonitor: NSObject {
         let keys = EyeShortcuts()
         if keys.start(allowSkip: rules.skip == .button, { [weak self] command in self?.handleKey(command) }) {
             shortcuts = keys
-        } else { issue = tr("error.shortcut") }
+        } else { issue = Issue(key: "error.shortcut") }
     }
 
     @objc private func poll() {
@@ -219,17 +230,30 @@ final class EyeMonitor: NSObject {
 
         if interval < 0 && session == nil { return }
         let workInterval = min(interval, date.timeIntervalSince(session?.end ?? engine.clock.date))
-        let active = away.isEmpty && workInterval > 0 &&
-            activity.working(at: date, interval: workInterval,
-                             input: EyeSignals.read(visualChange: signals.consume()), rules: rules)
+        let idle = away.isEmpty && workInterval > 0
+            ? activity.idleRange(at: date, interval: workInterval,
+                                 input: EyeSignals.read(visualChange: signals.consume()), rules: rules) : nil
+        let active = away.isEmpty && workInterval > 0 && idle?.upperBound != date
         let changed = interval > 0 && working != active
         if changed { working = active }
         let priorDay = engine.day.start
         let oldPercent = engine.percent
         let oldMinute = engine.day.usage / 60
         let available = notify && NSApp.modalWindow == nil && !IsSecureEventInputEnabled() && !NSScreen.screens.isEmpty
-        let events = engine.advance(to: date, active: active, away: !away.isEmpty,
-                                    available: available, rules: rules)
+        var events = [EyeEngine.Event]()
+        if let idle {
+            // Settle both sides of an input boundary, even if it fell between polls.
+            if idle.lowerBound > engine.clock.date {
+                events += engine.advance(to: idle.lowerBound, active: true, away: false,
+                                         available: false, rules: rules)
+            }
+            events += engine.advance(to: idle.upperBound, active: false, away: false,
+                                     available: false, rules: rules)
+        }
+        if idle?.upperBound != date {
+            events += engine.advance(to: date, active: active, away: !away.isEmpty,
+                                     available: available, rules: rules)
+        }
         if session != nil && engine.currentBreak == nil { reminders?.clear() }
         if !events.isEmpty && available && away.isEmpty { deliver(events) }
         // Transition callers persist once after finishing the transition.
@@ -249,7 +273,8 @@ final class EyeMonitor: NSObject {
             case .daily(let hours): lines.append(tr("eye.daily", hours))
             case .reminder:
                 if engine.currentBreak == nil {
-                    lines.append(rules.reminder + " · " + rules.duration)
+                    let reason = engine.reachedLimit(rules) ? tr("focus.limitReached") + " · " : ""
+                    lines.append(reason + rules.reminder + " · " + rules.duration)
                 } else { presentBreak() }
             case .finished:
                 if rules.sound { NSSound(named: "Glass")?.play() }
@@ -269,19 +294,19 @@ final class EyeMonitor: NSObject {
         }
     }
 
-    func restNow() {
+    func restNow(minutes: Int? = nil) {
         guard rules.enabled, away.isEmpty, engine.currentBreak == nil, NSApp.modalWindow == nil,
               !NSScreen.screens.isEmpty else { return }
         guard now >= engine.clock.date else {
-            issue = tr("error.clock")
+            issue = Issue(key: "error.clock")
             return
         }
         guard !IsSecureEventInputEnabled() else {
-            issue = tr("error.secure")
+            issue = Issue(key: "error.secure")
             return
         }
         tick(force: true, notify: false)
-        engine.start(rules, manual: true)
+        engine.start(rules, manual: true, minutes: minutes)
         presentBreak()
         save()
         update?()
@@ -307,10 +332,7 @@ final class EyeMonitor: NSObject {
 
     func pause(minutes: Int?) {
         guard rules.enabled, away.isEmpty, engine.currentBreak == nil else { return }
-        let until = minutes.map { value in
-            value == 0 ? Calendar.current.dateInterval(of: .day, for: now)!.end :
-                now.addingTimeInterval(Double(value * 60))
-        }
+        let until = minutes.map { EyeQuickActions.pauseDeadline(minutes: $0, from: now) }
         engine.pause(until: until)
         if until != nil { reminders?.clear() }
         save()
@@ -343,8 +365,8 @@ final class EyeMonitor: NSObject {
             if rolledDay && page == .history { loadHistory() }
             settings.set(try JSONEncoder().encode(engine.clock), forKey: "eye.state")
         } catch let error as CocoaError where error.code == .fileWriteFileExists {
-            issue = tr("error.stale")
-        } catch { issue = tr("error.historySave") }
+            issue = Issue(key: "error.stale")
+        } catch { issue = Issue(key: "error.historySave") }
     }
 
     var currentDate: Date { now }
@@ -354,7 +376,7 @@ final class EyeMonitor: NSObject {
         do {
             return try await Task.detached(priority: .utility) { try store.day(start: date) }.value
         } catch {
-            if !Task.isCancelled { issue = tr("error.history") }
+            if !Task.isCancelled { issue = Issue(key: "error.history") }
             return nil
         }
     }
@@ -372,8 +394,8 @@ final class EyeMonitor: NSObject {
                     return (days, count)
                 }.value
                 history = days
-                if skipped > 0 { issue = tr("error.skipped", skipped) }
-            } catch { issue = tr("error.history") }
+                if skipped > 0 { issue = Issue(key: "error.skipped", count: skipped) }
+            } catch { issue = Issue(key: "error.history") }
         }
     }
 
@@ -385,7 +407,7 @@ final class EyeMonitor: NSObject {
         let store = store
         Task {
             do { try await Task.detached(priority: .utility) { try store.export(to: url) }.value }
-            catch { issue = tr("error.export") }
+            catch { issue = Issue(key: "error.export") }
         }
     }
 
@@ -400,12 +422,12 @@ final class EyeMonitor: NSObject {
             try data.write(to: photoURL, options: .atomic)
             photo = image
             rules.theme = .photo
-        } catch { issue = tr("error.photo") }
+        } catch { issue = Issue(key: "error.photo") }
     }
 
     func toggleVisualActivity(_ value: Bool) {
         if value && !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
-            issue = tr("error.capture")
+            issue = Issue(key: "error.capture")
             return
         }
         rules.screenChanges = value
@@ -416,7 +438,7 @@ final class EyeMonitor: NSObject {
         Task {
             notificationAllowed = await reminders.permission(request: request)
             if request && !notificationAllowed {
-                issue = tr("error.notifications")
+                issue = Issue(key: "error.notifications")
             }
         }
     }

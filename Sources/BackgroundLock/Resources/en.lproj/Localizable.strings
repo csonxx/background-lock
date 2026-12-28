@@ -13,17 +13,24 @@
 "cover.black" = "Black clock";
 "cover.lake" = "Moonlit lake";
 "cover.style" = "Change cover style";
-"cover.idle" = "Cover after 5 minutes idle";
-"cover.idleMenu" = "Cover after 5 minutes idle (this session)";
-"cover.session" = "Only until you quit the app";
+"cover.idle" = "Auto-cover";
+"cover.idleMenu" = "Cover after %ld min idle (this session)";
+"cover.session" = "Choose 1–1440 minutes. The delay is saved. Turn auto-cover on each time you open Moonveil.";
 "cover.software" = "Allow other automation";
 "cover.softwareMenu" = "Allow input from other apps";
 "cover.softwareNote" = "Allows all software input, including key remappers";
 "cover.softwareHelp" = "By default only Codex can send input. Turn this on to allow other apps too.";
 "cover.rescue" = "Emergency exit";
-"cover.rescueOn" = "Hold ⌃ ⌥ ⇧ ⌘ for 8s to exit without a password";
+"cover.rescueOn" = "Anyone can use this shortcut without a password.";
 "cover.rescueOff" = "Emergency exit is off. Keep your password handy.";
-"cover.rescueMenu" = "Hold ⌃⌥⇧⌘ for 8s to quit without a password";
+"cover.rescueMenu" = "Hold %@ for %ld s to exit without a password";
+"cover.reset" = "Reset";
+"cover.extraKey" = "Extra key";
+"cover.noKey" = "Modifiers only";
+"cover.hold" = "Hold for";
+"cover.keyHint" = "Choose at least two modifiers or one modifier plus another key.";
+"cover.delay" = "Idle time";
+"cover.range" = "Enter a whole number from 1 to 1440.";
 
 "help.title" = "Help";
 "help.first" = "Grant input permissions and try it for 30 seconds. Set a 4–18 character password for regular use.";
@@ -74,16 +81,24 @@
 "pin.enable" = "Save and Enable";
 "pin.cover" = "Save and Cover";
 "pin.cancel" = "Cancel";
+"pin.guide" = "Press Return when covered";
+"pin.placeholder" = "4–18 characters, case-sensitive";
 
 "unlock.menu" = "Enter Password to Unlock";
 "unlock.secure" = "Secure Input is on. Do not enter your password.";
 "unlock.begin" = "Press Return to unlock";
-"unlock.normal" = "Enter your app password (US layout) and press Return";
-"unlock.trial" = "Enter the trial code and press Return";
+"unlock.normal" = "Enter your app password";
+"unlock.trial" = "Enter the trial code";
 "unlock.release" = "Release Return to unlock";
 "unlock.long" = "18 characters max. Press Delete to remove extras.";
 "unlock.retry" = "Incorrect entry. Try again.";
 "unlock.wait" = "Try again in %ld s";
+"unlock.ready" = "Wait for the field before typing your password.";
+"unlock.readyTrial" = "Wait for the field before typing the trial code.";
+"unlock.confirm" = "US layout · Press Return to confirm";
+"unlock.confirmTrial" = "Press Return to confirm";
+"unlock.placeholder" = "Type on your keyboard";
+"unlock.retryTrial" = "Wrong trial code. Try again.";
 
 "error.readPin" = "Can’t read the unlock password";
 "error.savePin" = "Can’t save the unlock password";
@@ -93,6 +108,7 @@
 "error.permissions" = "Check Accessibility and Input Monitoring in System Settings → Privacy & Security, then reopen the app.";
 "error.stopped" = "Input blocking stopped. The desktop is visible.";
 "error.recheck" = "Check input permissions before covering the displays again.";
+"error.keychain" = "Check access to your login keychain and try again. Error %ld.";
 
 "eye.title" = "Eye breaks";
 "eye.menu" = "Eye Breaks…";
@@ -130,7 +146,7 @@
 "eye.configure" = "Settings";
 "eye.resume" = "Resume";
 "eye.pause" = "Pause";
-"eye.nextDay" = "Until tomorrow";
+"eye.nextDay" = "Mute for the rest of today";
 "eye.halfHour" = "30 min";
 "eye.hours" = "%ld hr";
 "eye.restLabel" = "Eye break · Mac unlocked";
@@ -151,10 +167,14 @@
 "rules.minutes" = "min";
 "rules.rest" = "Break length";
 "rules.seconds" = "s";
-"rules.repeat" = "Repeat at 100%";
+"rules.repeat" = "Repeat reminder every";
 "rules.short" = "20 min / 20 s";
 "rules.long" = "60 min / 5 min";
-"rules.fatigue" = "The timer fills as you work and drops as you rest.";
+"rules.limit" = "Limit total use between breaks";
+"rules.limitAfter" = "Usage limit";
+"rules.limitHint" = "A reminder appears when the meter fills or you reach the limit. Short pauses keep your total. A full break resets it.";
+"rules.fullIdle" = "Fully recover after";
+"rules.fatigue" = "Both times start at your last input. Recovery starts slowly and speeds up until the timer resets.";
 "rules.activity" = "Activity detection";
 "rules.mode" = "Mode";
 "rules.pointer" = "Mouse, trackpad and scrolling";
@@ -248,7 +268,9 @@
 "wake.until" = "Until %@";
 "cover.codex" = "Only allow software input from Codex";
 "focus.later" = "Snooze 5 min";
-"focus.idle" = "Count idle time as rest after";
+"focus.idle" = "Start recovery after";
+"focus.accumulated" = "Used %ld / %ld min";
+"focus.limitReached" = "Usage limit reached";
 "focus.next" = "Next break";
 "focus.nextAt" = "Next break around %@";
 "focus.active" = "Tracking";
@@ -281,3 +303,19 @@
 "app.duplicate" = "Moonveil or BackgroundLock is already running.";
 "app.quitPrior" = "Quit the running copy from the menu bar before opening this version.";
 "rules.next" = "Show next break time";
+
+"update.title" = "Updates";
+"update.installed" = "Installed";
+"update.latest" = "Latest version";
+"update.last" = "Last checked";
+"update.automatic" = "Download and install automatically";
+"update.notify" = "Check hourly and notify me";
+"update.manual" = "Check manually";
+"update.safe" = "Checks every hour. Downloads are verified and installed the next time you quit Moonveil. No forced restarts.";
+"update.hourly" = "Checks every hour. You choose when to download and install.";
+"update.off" = "Use Check for Updates when you want a new version.";
+"update.check" = "Check for Updates…";
+"update.releases" = "GitHub Releases";
+"update.unavailable" = "This build has no configured updater. Download the latest version from GitHub.";
+"update.failed" = "Couldn’t check for updates. Try again later.";
+"update.ready" = "Ready to install on quit.";

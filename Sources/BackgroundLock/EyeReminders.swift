@@ -2,6 +2,8 @@ import SwiftUI
 import UserNotifications
 
 struct EyeRestView: View {
+    static let miniSize = NSSize(width: 396, height: 284)
+
     let session: EyeBreak
     let rules: EyeRules
     let usage: Int
@@ -19,26 +21,33 @@ struct EyeRestView: View {
         ZStack {
             if let image, rules.theme == .lake || rules.theme == .photo {
                 Color.black.overlay { Image(nsImage: image).resizable().scaledToFill() }.clipped()
-                Color.black.opacity(mini ? 0.52 : 0.38)
+                LinearGradient(colors: [.black.opacity(0.44), .black.opacity(0.27), Veil.background.opacity(0.89)],
+                               startPoint: .top, endPoint: .bottom)
             } else {
-                light ? Color(red: 0.93, green: 0.96, blue: 1) : Color(red: 0.06, green: 0.10, blue: 0.18)
+                light ? Color(red: 0.93, green: 0.96, blue: 1) : Veil.background
             }
-            VStack(spacing: mini ? 10 : 22) {
-                Label(tr("eye.restLabel"), systemImage: "eye")
-                    .font(.system(size: mini ? 12 : 17, weight: .medium))
+            VStack(spacing: mini ? 13 : 22) {
+                Label(tr(session.reachedLimit ? "focus.limitReached" : "eye.restLabel"), systemImage: "eye")
+                    .font(.system(size: mini ? 13 : 17, weight: .semibold))
                     .opacity(0.85)
                 TimelineView(.periodic(from: session.start, by: 1)) { context in
                     let remaining = session.remaining(context.date)
                     let fraction = Double(remaining) / max(1, session.end.timeIntervalSince(session.start))
                     VStack(spacing: mini ? 6 : 14) {
                         Text(EyeTime.countdown(remaining))
-                            .font(.system(size: mini ? 46 : 112, weight: .light, design: .rounded)).monospacedDigit()
-                        ProgressView(value: min(1, fraction)).progressViewStyle(.linear)
-                            .frame(width: mini ? 148 : 310).tint(light ? .teal : .mint)
+                            .font(.system(size: mini ? 54 : 112, weight: .light, design: .rounded)).monospacedDigit()
+                        let width: CGFloat = mini ? 166 : 310
+                        Capsule().fill((light ? Color.black : .white).opacity(0.22))
+                            .frame(width: width, height: mini ? 4 : 6)
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(light ? Veil.blue : Veil.accent)
+                                    .frame(width: width * min(1, fraction))
+                            }.accessibilityHidden(true)
                     }
                 }
                 Text(rules.reminder)
                     .font(.system(size: mini ? 16 : 26, weight: .medium))
+                    .shadow(color: .black.opacity(light ? 0 : 0.6), radius: 5)
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
                 if rules.showUsage {
                     Text(tr("eye.screenTime", EyeTime.short(usage)))
@@ -69,11 +78,31 @@ struct EyeRestView: View {
                     }
                 }
             }
+            .buttonStyle(RestButton(light: light, mini: mini))
             .foregroundStyle(light ? Color.black : Color.white)
             .padding(.horizontal, 18)
         }
         .clipShape(RoundedRectangle(cornerRadius: mini ? 20 : 0))
+        .overlay {
+            if mini {
+                RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.16)).allowsHitTesting(false)
+            }
+        }
         .ignoresSafeArea()
+    }
+
+    private struct RestButton: ButtonStyle {
+        let light: Bool
+        let mini: Bool
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .font(.system(size: mini ? 13 : 16, weight: .medium))
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, mini ? 16 : 24).frame(height: mini ? 32 : 44)
+                .insetControl(light ? .black.opacity(0.08) : .white.opacity(0.14), radius: 10)
+                .pointerHighlight().opacity(configuration.isPressed ? 0.6 : 1)
+        }
     }
 }
 
@@ -143,8 +172,9 @@ final class EyeReminders: NSObject, UNUserNotificationCenterDelegate {
         let screens = !mini && rules.allDisplays ? NSScreen.screens : [NSScreen.main].compactMap { $0 }
         for screen in screens {
             let area = screen.visibleFrame
-            let width = min(368, area.width)
-            let frame = mini ? NSRect(x: area.midX - width / 2, y: area.maxY - 276, width: width, height: 260)
+            let size = EyeRestView.miniSize
+            let width = min(size.width, area.width)
+            let frame = mini ? NSRect(x: area.midX - width / 2, y: area.maxY - size.height - 16, width: width, height: size.height)
                              : screen.frame
             let image = rules.theme == .photo ? photo : frame.width >= frame.height ? artwork.landscape : artwork.portrait
             let view = EyeRestView(session: session, rules: rules, usage: usage, image: image, snooze: snooze, skip: skip)
@@ -175,7 +205,7 @@ final class EyeReminders: NSObject, UNUserNotificationCenterDelegate {
         let view = Label(text, systemImage: "eye")
             .foregroundStyle(.white).font(.system(size: 14, weight: .medium))
             .padding(14).frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.indigo.gradient, in: RoundedRectangle(cornerRadius: 15))
+            .eyeCard()
         let frame = NSRect(x: area.maxX - 350, y: area.maxY - 100, width: 330, height: 80)
         banner = panel(view, frame: frame, compact: true)
         banner?.ignoresMouseEvents = true

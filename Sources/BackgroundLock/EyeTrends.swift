@@ -6,6 +6,7 @@ struct EyeTrends: View {
     @State private var days = 7
     @State private var unit = Calendar.Component.day
     @State private var metric = 0
+    @State private var hovered: Date?
 
     private var start: Date {
         let today = monitor.engine.day.start
@@ -30,67 +31,150 @@ struct EyeTrends: View {
         return EyeSummary.groups(list, component: unit)
     }
 
+    private var accent: Color {
+        switch metric {
+        case 1: Veil.gold
+        case 2: Veil.mint
+        default: Veil.accent
+        }
+    }
+
     var body: some View {
         let points = series
         let total = points.reduce(into: EyeSummary(start: monitor.engine.day.start)) { $0.add($1) }
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                Text(tr("eye.trends")).font(.system(size: 22, weight: .semibold))
-                Spacer()
-                Picker(tr("history.range"), selection: $days) {
-                    Text(tr("history.week")).tag(7)
-                    Text(tr("history.month")).tag(28)
-                    Text(tr("history.quarter")).tag(90)
-                    Text(tr("history.year")).tag(365)
-                    Text(tr("history.all")).tag(0)
-                }.labelsHidden().frame(width: 140)
-                Picker(tr("history.unit"), selection: $unit) {
-                    Text(tr("history.days")).tag(Calendar.Component.day)
-                    Text(tr("history.weeks")).tag(Calendar.Component.weekOfYear)
-                    Text(tr("history.months")).tag(Calendar.Component.month)
-                }.labelsHidden().pickerStyle(.segmented).frame(width: 176)
-                Button(tr("history.export")) { monitor.export() }
-            }
-            HStack(spacing: 12) {
-                metricButton(tr("history.usage"), EyeTime.short(total.usage), 0)
-                metricButton(tr("eye.peak"), EyeTime.short(total.peak), 1)
-                metricButton(tr("eye.rate"), total.rate.map { "\($0)%" } ?? "—", 2)
-            }
-            Group {
-                if monitor.loading { ProgressView() }
-                else if total.usage == 0 && total.popups == 0 {
-                    Label(tr("history.empty"), systemImage: "chart.bar.xaxis")
-                        .foregroundStyle(.secondary)
-                } else if metric == 2 && total.popups == 0 {
-                    Text(tr("history.noPopups")).foregroundStyle(.secondary)
-                } else {
-                    Chart(points) { item in
-                        if let height = value(item) {
-                            BarMark(x: .value(tr("history.range"), item.id, unit: unit), y: .value(tr("history.time"), height))
-                                .foregroundStyle(Veil.accent.gradient).cornerRadius(4)
+        VStack(spacing: 0) {
+            PanelHeading(title: "eye.trends") {
+                Menu {
+                    Picker(tr("history.range"), selection: $days) {
+                        ForEach([7, 28, 90, 365, 0], id: \.self) { duration in
+                            Text(rangeName(duration)).tag(duration)
                         }
-                    }
-                    .chartXScale(domain: domain)
-                    .chartXAxis {
-                        AxisMarks(values: .automatic(desiredCount: 7)) { mark in
-                            AxisGridLine()
-                            AxisValueLabel {
-                                if let date = mark.as(Date.self) {
-                                    Text(unit == .month ? date.formatted(.dateTime.year(.twoDigits).month(.twoDigits).locale(Localization.shared.locale)) :
-                                            date.formatted(.dateTime.month(.defaultDigits).day().locale(Localization.shared.locale)))
-                                }
-                            }
-                        }
-                    }
-                    .chartYAxisLabel(metric == 2 ? tr("history.rate") : tr("history.minutes"))
-                    .padding(16)
+                    }.pickerStyle(.inline)
+                } label: {
+                    Label(rangeName(days), systemImage: "calendar")
+                }.menuStyle(.borderlessButton).fixedSize().tint(Veil.text)
+                    .padding(.horizontal, 10).frame(height: 32).insetControl()
+                Button { monitor.export() } label: {
+                    Label(tr("history.export"), systemImage: "square.and.arrow.up")
+                }.buttonStyle(ActionStyle(primary: false, compact: true))
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 14) {
+                    metricButton("history.usage", EyeTime.short(total.usage), "clock", 0)
+                    metricButton("eye.peak", EyeTime.short(total.peak), "sun.max", 1)
+                    metricButton("eye.rate", total.rate.map { "\($0)%" } ?? "—", "checkmark.circle", 2)
                 }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity).eyeCard()
-            Text(tr("history.summary", total.completed, total.popups))
-                .foregroundStyle(.secondary).font(.system(size: 12))
+                Divider().padding(.bottom, 18)
+                HStack(spacing: 14) {
+                    Text(tr(metric == 2 ? "history.rate" : "history.minutes"))
+                        .font(.system(size: 13, weight: .medium)).foregroundStyle(Veil.dim)
+                    if let point = points.first(where: { $0.id == hovered }) {
+                        Text(detail(point)).foregroundStyle(accent).monospacedDigit().lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    Segments(title: "history.unit", selection: $unit,
+                             choices: [("history.days", .day), ("history.weeks", .weekOfYear), ("history.months", .month)])
+                        .frame(width: 208)
+                }.padding(.horizontal, 5)
+                Group {
+                    if monitor.loading { ProgressView() }
+                    else if total.usage == 0 && total.popups == 0 {
+                        placeholder(monitor.rules.enabled ? "focus.noRecord" : "history.empty")
+                    } else if metric == 2 && total.popups == 0 {
+                        placeholder("history.noPopups")
+                    } else {
+                        plot(points)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, 6).padding(.vertical, 22)
+                Divider()
+                Label(tr("history.summary", total.completed, total.popups), systemImage: "info.circle")
+                    .font(.system(size: 12)).foregroundStyle(Veil.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 5).padding(.vertical, 17)
+            }
+            .padding(.horizontal, 19).eyeCard()
+            .padding(.horizontal, 28).padding(.bottom, 24)
         }
-        .padding(.horizontal, 26).padding(.bottom, 24)
         .onAppear { monitor.loadHistory() }
+        .onChange(of: days) { hovered = nil }
+        .onChange(of: unit) { hovered = nil }
+    }
+
+    private func rangeName(_ duration: Int) -> String {
+        switch duration {
+        case 7: tr("history.week")
+        case 28: tr("history.month")
+        case 90: tr("history.quarter")
+        case 365: tr("history.year")
+        default: tr("history.all")
+        }
+    }
+
+    private func placeholder(_ key: String) -> some View {
+        VStack(spacing: 16) {
+            Image(systemName: "chart.bar.xaxis").font(.system(size: 32, weight: .light))
+                .foregroundStyle(Veil.accent)
+            Text(tr(key)).font(.system(size: 14)).foregroundStyle(Veil.dim)
+        }
+    }
+
+    private func detail(_ point: EyeSummary) -> String {
+        let label = point.id.formatted(.dateTime.year().month().day().locale(Localization.shared.locale))
+        let formatted = metric == 2 ? point.rate.map { "\($0)%" } ?? "—"
+            : EyeTime.short(metric == 0 ? point.usage : point.peak)
+        return label + "  ·  " + formatted
+    }
+
+    private func plot(_ points: [EyeSummary]) -> some View {
+        let scale = domain
+        let ticks = Calendar.current.dateComponents([unit], from: scale.lowerBound, to: scale.upperBound)
+            .value(for: unit) ?? 7
+        let width: MarkDimension = ticks < 7 ? .fixed(48) : .ratio(0.56)
+        return Chart(points) { item in
+            if let height = value(item) {
+                BarMark(x: .value(tr("history.range"), item.id, unit: unit),
+                        y: .value(tr("history.time"), height), width: width)
+                    .foregroundStyle(LinearGradient(colors: [accent, accent.opacity(0.53)],
+                                                     startPoint: .top, endPoint: .bottom))
+                    .cornerRadius(6)
+                    .opacity(hovered == nil || hovered == item.id ? 1 : 0.52)
+            }
+        }
+        .chartXScale(domain: scale)
+        .chartYScale(domain: 0...(metric == 2 ? 100 : max(1, (points.compactMap(value).max() ?? 0) * 1.1)))
+        .chartYAxis {
+            AxisMarks(position: .leading, values: .automatic(desiredCount: 5)) { _ in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [3, 4])).foregroundStyle(Veil.line)
+                AxisValueLabel().foregroundStyle(Veil.dim)
+            }
+        }
+        .chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: min(8, max(1, ticks)))) { mark in
+                AxisValueLabel {
+                    if let date = mark.as(Date.self), date < scale.upperBound {
+                        Text(unit == .month ? date.formatted(.dateTime.year(.twoDigits).month(.twoDigits).locale(Localization.shared.locale)) :
+                                date.formatted(.dateTime.month(.defaultDigits).day().locale(Localization.shared.locale)))
+                            .foregroundStyle(Veil.dim)
+                    }
+                }
+            }
+        }
+        .chartOverlay { proxy in
+            GeometryReader { area in
+                Color.clear.contentShape(Rectangle()).onContinuousHover { phase in
+                    guard case .active(let point) = phase, let frame = proxy.plotFrame,
+                          area[frame].contains(point),
+                          let date: Date = proxy.value(atX: point.x - area[frame].minX) else {
+                        hovered = nil
+                        return
+                    }
+                    let start = Calendar.current.dateInterval(of: unit, for: date)?.start
+                    hovered = points.first(where: { $0.id == start })?.id
+                }
+            }
+        }
     }
 
     private func value(_ point: EyeSummary) -> Double? {
@@ -98,13 +182,23 @@ struct EyeTrends: View {
         return Double(metric == 0 ? point.usage : point.peak) / 60
     }
 
-    private func metricButton(_ name: String, _ value: String, _ index: Int) -> some View {
-        Button { metric = index } label: {
-            VStack(alignment: .leading, spacing: 7) {
-                Text(name).font(.system(size: 13)).foregroundStyle(metric == index ? Color.mint : .secondary)
-                Text(value).font(.system(size: 20, weight: .medium, design: .rounded))
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(15).eyeCard()
-                .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.mint.opacity(metric == index ? 0.8 : 0)))
-        }.buttonStyle(.plain)
+    private func metricButton(_ name: String, _ value: String, _ symbol: String, _ index: Int) -> some View {
+        let selected = metric == index
+        return Button { metric = index } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                Label(tr(name), systemImage: symbol)
+                    .font(.system(size: 13, weight: .medium)).foregroundStyle(selected ? accent : Veil.dim)
+                Text(value).font(.system(size: 26, weight: .semibold, design: .rounded))
+                    .lineLimit(1).minimumScaleFactor(0.68)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12).padding(.vertical, 20)
+            .overlay(alignment: .bottom) {
+                Capsule().fill(selected ? accent : .clear).frame(height: 3)
+            }
+            .contentShape(Rectangle()).pointerHighlight(radius: 12)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

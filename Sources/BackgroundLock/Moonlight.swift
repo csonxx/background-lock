@@ -15,12 +15,11 @@ struct Artwork {
     }
 }
 
-/// Shared by the live preview and the non-activating curtain on each display.
+/// Clock on the non-activating curtain. The dashboard shares its time format.
 struct MoonlightClock: View {
     let date: Date
     let artwork: Artwork
     let black: Bool
-    var preview = false
 
     nonisolated static func digits(for date: Date, in calendar: Calendar = .current) -> String {
         String(format: "%02d:%02d", calendar.component(.hour, from: date), calendar.component(.minute, from: date))
@@ -31,7 +30,7 @@ struct MoonlightClock: View {
             let size = geometry.size
             let image = size.width >= size.height ? artwork.landscape : artwork.portrait
             let fontSize = min(128, size.width * 0.223, size.height * 0.135)
-            let drift = preview ? 0 : CGFloat(Int(date.timeIntervalSince1970 / 60) % 7 - 3) * 3
+            let drift = CGFloat(Int(date.timeIntervalSince1970 / 60) % 7 - 3) * 3
             ZStack {
                 Color.black
                 if !black, let image {

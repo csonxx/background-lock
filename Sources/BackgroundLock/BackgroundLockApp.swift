@@ -15,6 +15,7 @@ enum BackgroundLockApp {
             let alert = NSAlert()
             alert.messageText = tr("app.duplicate")
             alert.informativeText = tr("app.quitPrior")
+            alert.addButton(withTitle: tr("eye.ok"))
             alert.runModal()
             return
         }
@@ -26,9 +27,9 @@ enum BackgroundLockApp {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private let controls = ControlState()
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+    private lazy var statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    let controls = ControlState()
     private let artwork = Artwork()
     private var eye: EyeMonitor { controls.eye }
     private var window: NSWindow?
@@ -54,6 +55,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.register(defaults: ["allowRescue": true])
+        controls.settings = CoverSettings.load()
+        controls.updates.start { [weak self] in
+            guard let self else { return true }
+            return self.lock != nil || self.eye.isAway || self.eye.engine.currentBreak != nil ||
+                NSApp.modalWindow != nil || IsSecureEventInputEnabled()
+        }
         eye.attach(artwork: artwork) { [weak self] in
             guard let self, self.lock == nil else { return }
             self.updateMenu()
@@ -117,6 +124,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Localization.shared.select(choice)
             window?.title = tr("app.title")
             updateMenu()
+        case .settings(let value):
+            guard value.isValid else { return }
+            let reschedule = value.idleMinutes != controls.settings.idleMinutes
+            controls.settings = value
+            value.save()
+            if reschedule { scheduleIdleTimer() }
+            updateMenu()
         case .wake(let choice): setWake(choice)
         case .cover: lockDesktop()
         case .trial: tryCurtain()
@@ -128,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .background:
             black.toggle()
             controls.black = black
+        case .checkUpdates: checkUpdates()
         case .quit: quit()
         }
     }
@@ -158,6 +173,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.button?.toolTip = title
         updateEyeStatus(hidden: isLocked)
 
+        statusItem.menu = makeMenu(isLocked: isLocked)
+    }
+
+    func makeMenu(isLocked: Bool) -> NSMenu {
         let menu = NSMenu()
         if isLocked {
             menu.addItem(withTitle: tr("unlock.menu"), action: nil, keyEquivalent: "")
@@ -179,14 +198,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         eye.engine.clock.snoozedUntil == nil {
                         menu.addItem(withTitle: tr("focus.whileIdle"), action: nil, keyEquivalent: "")
                     } else if let due = eye.engine.nextReminder(eye.rules) {
-                        let label = eye.engine.clock.pauseUntil == nil ? "focus.nextAt" : "eye.until"
-                        let time = MoonlightClock.digits(for: eye.engine.clock.pauseUntil ?? due)
+                        let until = eye.engine.clock.pauseUntil
+                        let label = until.map { Calendar.current.isDateInToday($0) ? "eye.until" : "eye.tomorrow" }
+                            ?? "focus.nextAt"
+                        let time = MoonlightClock.digits(for: until ?? due)
                         menu.addItem(withTitle: tr(label, time), action: nil, keyEquivalent: "")
                     }
-                    addItem(tr("eye.restMenu", eye.rules.duration), action: #selector(startRest), to: menu)
-                    let paused = eye.engine.clock.pauseUntil != nil
-                    let item = addItem(paused ? tr("eye.resumeMenu") : tr("eye.pauseMenu"), action: #selector(togglePause), to: menu)
-                    item.isEnabled = eye.rules.reminders
+                    addDurations("eye.rest", EyeQuickActions.breaks, action: #selector(startRest(_:)), to: menu)
+                    if eye.rules.reminders {
+                        if eye.engine.clock.pauseUntil != nil {
+                            addItem(tr("eye.resume"), action: #selector(resumeReminders), to: menu)
+                        }
+                        addDurations("eye.pause", EyeQuickActions.pauses, action: #selector(pauseReminders(_:)), to: menu)
+                    }
                 } else if eye.rules.skip == .button {
                     if eye.engine.canSnooze(eye.rules) {
                         addItem(tr("focus.later"), action: #selector(delayRest), to: menu)
@@ -196,14 +220,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             menu.addItem(.separator())
             addItem(tr("cover.start"), action: #selector(lockDesktop), to: menu)
-            addItem(tr("trial.menu"), action: #selector(tryCurtain), to: menu)
-            if let lastTrial {
-                menu.addItem(withTitle: tr("trial.last", tr(lastTrial.reason)), action: nil, keyEquivalent: "")
-                menu.addItem(withTitle: lastTrial.checks.summary, action: nil, keyEquivalent: "")
-                if lastTrial.checks.interrupted {
-                    menu.addItem(withTitle: tr("trial.interrupted"), action: nil, keyEquivalent: "")
-                }
-            }
             menu.addItem(.separator())
             let wakeMenu = NSMenu()
             for choice in WakeChoice.allCases {
@@ -213,27 +229,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             let wakeItem = menu.addItem(withTitle: tr("wake.title"), action: nil, keyEquivalent: "")
             wakeItem.submenu = wakeMenu
-            addItem(tr("cover.idleMenu"), action: #selector(toggleIdle), to: menu)
+            addItem(controls.settings.idleLabel, action: #selector(toggleIdle), to: menu)
                 .state = idlePassword == nil ? .off : .on
-            addItem(tr("cover.softwareMenu"), action: #selector(toggleCompatibility), to: menu)
-                .state = allowOtherSoftware ? .on : .off
-            addItem(tr("cover.rescueMenu"), action: #selector(toggleRescue), to: menu)
-                .state = allowRescue ? .on : .off
             menu.addItem(.separator())
             addItem(tr("pin.menu"), action: #selector(changePassword), to: menu)
-            addItem(tr("permissions.menu"), action: #selector(requestPermissions), to: menu)
             menu.addItem(.separator())
+            addItem(tr("update.check"), action: #selector(checkUpdates), to: menu)
+                .isEnabled = controls.updates.canCheck
             addItem(tr("app.quit"), action: #selector(quit), to: menu)
         }
-        statusItem.menu = menu
+        return menu
     }
 
     @objc private func openCoverControls() { controls.eye.page = .cover; showControlPanel() }
     @objc private func openEyes() { eye.page = .today; showControlPanel() }
-    @objc private func startRest() { eye.restNow() }
+    @objc private func startRest(_ item: NSMenuItem) { eye.restNow(minutes: item.tag) }
     @objc private func delayRest() { eye.snooze() }
     @objc private func skipRest() { eye.skip() }
-    @objc private func togglePause() { eye.pause(minutes: eye.engine.clock.pauseUntil == nil ? 30 : nil) }
+    @objc private func pauseReminders(_ item: NSMenuItem) { eye.pause(minutes: item.tag) }
+    @objc private func resumeReminders() { eye.pause(minutes: nil) }
+
+    private func addDurations(_ title: String, _ minutes: [Int], action: Selector, to menu: NSMenu) {
+        let choices = NSMenu()
+        for value in minutes {
+            addItem(EyeQuickActions.label(value), action: action, to: choices).tag = value
+        }
+        menu.addItem(withTitle: tr(title), action: nil, keyEquivalent: "").submenu = choices
+    }
 
     private func updateEyeStatus(hidden: Bool) {
         let rules = eye.rules
@@ -310,10 +332,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func scheduleIdleTimer() {
-        checkAfterIdleDelay(Self.idleInterval)
+        checkAfterIdleDelay(controls.settings.idleInterval)
     }
-
-    private nonisolated static let idleInterval: TimeInterval = 300
 
     private func checkAfterIdleDelay(_ delay: TimeInterval) {
         pauseIdleTimer()
@@ -322,7 +342,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                          selector: #selector(checkIdle), userInfo: nil, repeats: false)
     }
 
-    nonisolated static func nextIdleCheck(idle: TimeInterval, ready: Bool) -> TimeInterval? {
+    nonisolated static func nextIdleCheck(idle: TimeInterval, ready: Bool,
+                                         idleInterval: TimeInterval = CoverSettings().idleInterval) -> TimeInterval? {
         guard idle.isFinite, idle >= 0 else { return 10 }
         if idle < idleInterval { return max(1, idleInterval - idle) }
         return ready ? nil : 10
@@ -334,7 +355,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let anyInput = CGEventType(rawValue: .max) else { return }
         let idle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: anyInput)
         let ready = !eye.isAway && !IsSecureEventInputEnabled() && !NSScreen.screens.isEmpty && NSApp.modalWindow == nil
-        if let delay = Self.nextIdleCheck(idle: idle, ready: ready) {
+        if let delay = Self.nextIdleCheck(idle: idle, ready: ready, idleInterval: controls.settings.idleInterval) {
             checkAfterIdleDelay(delay)
             return
         }
@@ -345,7 +366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             return try PasswordStore.load() ?? setPassword(button: button)
         } catch {
-            showAlert(tr("error.readPin"), details: error.localizedDescription)
+            showAlert(tr("error.readPin"), details: tr("error.keychain", (error as NSError).code))
             return nil
         }
     }
@@ -390,7 +411,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if NSApp.isActive { NSApp.deactivate() }
         trialDeadline = trial ? ProcessInfo.processInfo.systemUptime + 30 : nil
         if allowRescue || trial {
-            rescue = RescueSwitch(allowChord: allowRescue, trialDeadline: trialDeadline)
+            rescue = RescueSwitch(allowChord: allowRescue, trialDeadline: trialDeadline, settings: controls.settings)
         }
         reconcileSleep()
         screensChanged()
@@ -492,7 +513,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 scheduleIdleTimer()
             }
         } catch {
-            showAlert(tr("error.savePin"), details: error.localizedDescription)
+            showAlert(tr("error.savePin"), details: tr("error.keychain", (error as NSError).code))
         }
     }
 
@@ -528,6 +549,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshPermissions()
     }
 
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        guard item.action == #selector(checkUpdates) else { return true }
+        let updates = controls.updates
+        if updates.pending, let version = updates.latest {
+            item.title = tr("update.latest") + " · " + version
+        } else {
+            item.title = tr("update.check")
+        }
+        return updates.canCheck
+    }
+
+    @objc private func checkUpdates() { controls.updates.check() }
+
     @objc private func quit() {
         NSApp.terminate(nil)
     }
@@ -536,6 +570,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = details
+        alert.addButton(withTitle: tr("eye.ok"))
         NSApp.activate()
         alert.runModal()
     }

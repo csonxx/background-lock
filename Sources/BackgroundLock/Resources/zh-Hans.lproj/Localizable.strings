@@ -13,21 +13,28 @@
 "cover.black" = "纯黑时钟";
 "cover.lake" = "月夜山湖";
 "cover.style" = "切换遮屏样式";
-"cover.idle" = "空闲 5 分钟后遮屏";
-"cover.idleMenu" = "空闲 5 分钟自动遮屏（本次运行）";
-"cover.session" = "仅在本次运行期间生效";
+"cover.idle" = "空闲遮屏";
+"cover.idleMenu" = "空闲 %ld 分钟后遮屏（本次运行）";
+"cover.session" = "可设 1 到 1440 分钟。时长会记住，重新打开月幕后需手动开启空闲遮屏。";
 "cover.software" = "兼容其他自动化";
 "cover.softwareMenu" = "兼容其他自动化（放行软件输入）";
 "cover.softwareNote" = "已放行其他软件的输入，包括改键工具";
 "cover.softwareHelp" = "默认只放行 Codex，开启后其他软件的输入也会通过";
 "cover.rescue" = "紧急退出";
-"cover.rescueOn" = "长按 ⌃ ⌥ ⇧ ⌘ 8 秒，任何人都可免密退出";
+"cover.rescueOn" = "任何人都能长按此组合键免密退出";
 "cover.rescueOff" = "已关闭免密退出，请牢记解锁密码";
-"cover.rescueMenu" = "长按 ⌃⌥⇧⌘ 8 秒免密退出";
+"cover.rescueMenu" = "按住 %@ %ld 秒即可免密退出";
+"cover.reset" = "恢复默认";
+"cover.extraKey" = "附加按键";
+"cover.noKey" = "仅用修饰键";
+"cover.hold" = "长按时长";
+"cover.keyHint" = "至少选两个修饰键，或一个修饰键加一个附加按键。";
+"cover.delay" = "空闲时长";
+"cover.range" = "请输入 1 到 1440 之间的整数。";
 
 "help.title" = "使用帮助";
 "help.first" = "首次使用请先授权，再试用 30 秒。正式遮屏请设置 4 到 18 位密码。";
-"help.unlock" = "解锁时先按 Return，看到输入提示后再输密码，最后按 Return。出现安全输入警告时请勿输入密码。";
+"help.unlock" = "先按回车键，等输入框出现后再输入月幕密码，最后按回车键确认。出现安全输入警告时，请勿输入密码。";
 "help.privacy" = "遮屏期间桌面保持登录，应用退出后桌面会重新可见。需要保护敏感信息时请使用系统锁屏。";
 "help.reopen" = "关闭窗口后，点菜单栏的月幕图标重新打开。";
 
@@ -46,7 +53,7 @@
 "trial.go" = "开始试用";
 "trial.result" = "试用结果";
 "trial.code" = "记下本次试用码，倒计时结束后会自动恢复。";
-"trial.help" = "提前结束时，按 Return，看到提示后输入试用码，再按 Return。试用结果可在菜单栏或控制窗口查看。";
+"trial.help" = "想提前结束，先按回车键。等输入框出现后，输入试用码，再按回车键确认。试用结果可在菜单栏或控制窗口查看。";
 "trial.last" = "上次试用 · %@";
 "trial.interrupted" = "试用期间键盘拦截曾中断";
 "trial.keys" = "按键";
@@ -60,12 +67,12 @@
 "trial.left" = "试用剩余 %ld 秒";
 
 "pin.name" = "解锁密码";
-"pin.action" = "设置";
+"pin.action" = "设置密码";
 "pin.menu" = "设置解锁密码…";
 "pin.title" = "设置解锁密码";
 "pin.type" = "输入密码";
 "pin.repeat" = "再次输入密码";
-"pin.saved" = "4 到 18 位，可用大小写英文字母、数字、空格和半角符号。解锁按美式键盘布局输入。密码保存在本机钥匙串。";
+"pin.saved" = "4 到 18 位，支持英文、数字、空格和半角符号。按美式键位解锁，密码保存在本机钥匙串。";
 "pin.length" = "请用 4 到 18 位英文、数字、空格或半角符号";
 "pin.again" = "请再次输入密码";
 "pin.mismatch" = "两次输入的密码不同";
@@ -74,16 +81,24 @@
 "pin.enable" = "保存并启用";
 "pin.cover" = "保存并遮屏";
 "pin.cancel" = "取消";
+"pin.guide" = "遮屏后按回车键输入密码";
+"pin.placeholder" = "4 到 18 位，区分大小写";
 
-"unlock.menu" = "输入密码解锁";
+"unlock.menu" = "按回车键输入密码";
 "unlock.secure" = "安全输入中，请勿输入密码";
-"unlock.begin" = "按 Return 开始解锁";
-"unlock.normal" = "按美式键位输入应用密码，按 Return 确认";
-"unlock.trial" = "输入试用码，按 Return 确认";
+"unlock.begin" = "按回车键开始解锁";
+"unlock.normal" = "请输入应用密码";
+"unlock.trial" = "请输入 6 位试用码";
 "unlock.release" = "松开回车键完成解锁";
-"unlock.long" = "最多 18 位，请按 Delete 删除多余字符";
+"unlock.long" = "最多 18 位，请按删除键删去多余字符";
 "unlock.retry" = "密码错误，请重新输入";
 "unlock.wait" = "%ld 秒后重试";
+"unlock.ready" = "等输入框出现后，再输入月幕密码";
+"unlock.readyTrial" = "等输入框出现后，再输入试用码";
+"unlock.confirm" = "使用美式键位，按回车键确认";
+"unlock.confirmTrial" = "按回车键确认";
+"unlock.placeholder" = "直接用键盘输入，无需点击";
+"unlock.retryTrial" = "试用码不对，请重新输入";
 
 "error.readPin" = "无法使用解锁密码";
 "error.savePin" = "无法保存解锁密码";
@@ -93,6 +108,7 @@
 "error.permissions" = "请在系统设置的「隐私与安全性」中检查「辅助功能」和「输入监控」，重新打开应用后再试。";
 "error.stopped" = "键鼠拦截失效，遮屏已结束";
 "error.recheck" = "请检查系统输入权限后重新开启。";
+"error.keychain" = "请检查登录钥匙串是否已解锁，然后重试。错误代码 %ld。";
 
 "eye.title" = "护眼";
 "eye.menu" = "护眼与休息…";
@@ -130,7 +146,7 @@
 "eye.configure" = "设置规则";
 "eye.resume" = "恢复提醒";
 "eye.pause" = "暂停提醒";
-"eye.nextDay" = "直到明天";
+"eye.nextDay" = "今天都不提醒";
 "eye.halfHour" = "30 分钟";
 "eye.hours" = "%ld 小时";
 "eye.restLabel" = "护眼休息 · 未锁屏";
@@ -151,10 +167,14 @@
 "rules.minutes" = "分钟";
 "rules.rest" = "休息时长";
 "rules.seconds" = "秒";
-"rules.repeat" = "满格重复间隔";
+"rules.repeat" = "重复提醒间隔";
 "rules.short" = "20 分钟 / 20 秒";
 "rules.long" = "60 分钟 / 5 分钟";
-"rules.fatigue" = "百分比只用来安排休息。离开时按休息时长等比例回落。";
+"rules.limit" = "最长累计使用时间";
+"rules.limitAfter" = "累计上限";
+"rules.limitHint" = "疲劳值满格或累计使用达到上限时提醒。短暂空闲不清零，完整休息后重新累计。";
+"rules.fullIdle" = "空闲多久完全恢复";
+"rules.fatigue" = "两项都从最后一次操作算起。疲劳值先慢后快地下降，完全恢复后重新计时。";
 "rules.activity" = "活动判断";
 "rules.mode" = "模式";
 "rules.pointer" = "鼠标、触控板和滚动";
@@ -248,7 +268,9 @@
 "wake.until" = "至 %@";
 "cover.codex" = "默认只放行 Codex 的软件输入";
 "focus.later" = "5 分钟后提醒";
-"focus.idle" = "空闲多久算休息";
+"focus.idle" = "空闲多久开始恢复";
+"focus.accumulated" = "本轮已用 %ld / %ld 分钟";
+"focus.limitReached" = "已达累计使用上限";
 "focus.next" = "下次休息";
 "focus.nextAt" = "预计 %@ 休息";
 "focus.active" = "正在计时";
@@ -281,3 +303,19 @@
 "app.duplicate" = "月幕或旧版后台锁屏正在运行";
 "app.quitPrior" = "请先从菜单栏退出已打开的版本，再打开月幕。";
 "rules.next" = "显示下次休息时间";
+
+"update.title" = "软件更新";
+"update.installed" = "当前版本";
+"update.latest" = "最新版本";
+"update.last" = "上次检查";
+"update.automatic" = "自动下载并安装";
+"update.notify" = "每小时检查，仅提醒我";
+"update.manual" = "仅手动检查";
+"update.safe" = "每小时检查一次，下载并验证通过后，下次正常退出月幕时自动安装。不会强制重启。";
+"update.hourly" = "每小时检查一次，发现新版本后由你决定何时下载安装。";
+"update.off" = "需要更新时，点击「检查更新」。";
+"update.check" = "检查更新…";
+"update.releases" = "查看发布记录";
+"update.unavailable" = "此版本未启用更新组件。可在 GitHub 获取最新版本。";
+"update.failed" = "检查更新失败，请稍后再试。";
+"update.ready" = "已准备好，退出时自动安装。";

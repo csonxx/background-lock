@@ -59,7 +59,7 @@ final class ReviewTests: XCTestCase {
         let history = EyeHistory(directory: base)
         let start = Calendar.current.startOfDay(for: Date())
         var day = EyeDay(start: start)
-        day.record(from: start, seconds: 60, working: true, initial: 0, workSeconds: 3600, restSeconds: 300)
+        day.record(from: start, seconds: 60, working: true, initial: 0, workSeconds: 3600)
         try history.save(day)
         XCTAssertThrowsError(try history.save(EyeDay(start: start)))
         XCTAssertEqual(try history.day(start: start)?.usage, 60)

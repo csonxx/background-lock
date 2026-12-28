@@ -30,60 +30,95 @@ struct SetupDialog: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 15) {
             switch purpose {
             case .password:
-                title("lock", tr("pin.title"))
+                title("lock.fill", tr("pin.title"))
                 Text(tr("pin.saved"))
-                    .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 10) {
-                    SecureField(tr("pin.type"), text: $password)
-                        .focused($focus, equals: .password)
-                        .onSubmit { focus = .confirmation }
-                    SecureField(tr("pin.repeat"), text: $repeated)
-                        .focused($focus, equals: .confirmation)
-                        .onSubmit(submit)
-                    Text(validation ?? tr("pin.match"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(validation == nil ? Color.mint : .orange)
-                        .opacity(password.isEmpty && repeated.isEmpty ? 0 : 1)
+                    .foregroundStyle(Veil.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 14) {
+                    passwordField(.password, title: tr("pin.type"), value: $password)
+                    passwordField(.confirmation, title: tr("pin.repeat"), value: $repeated)
                 }
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.large)
                 .onAppear { focus = .password }
+                ZStack(alignment: .leading) {
+                    if password.isEmpty && repeated.isEmpty {
+                        Divider()
+                    } else {
+                        Label(validation ?? tr("pin.match"),
+                              systemImage: validation == nil ? "checkmark.circle.fill" : "info.circle")
+                            .foregroundStyle(validation == nil ? Veil.mint : Veil.gold)
+                    }
+                }
+                .font(.system(size: 12.5, weight: .medium))
+                .frame(minHeight: 17)
             case .trial(let code):
                 title("timer", tr("trial.start"))
                 Text(tr("trial.code"))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Veil.dim)
                 Text(code)
                     .font(.system(size: 35, weight: .medium, design: .rounded))
                     .monospacedDigit().tracking(6).frame(maxWidth: .infinity)
                     .padding(.vertical, 13)
-                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                    .foregroundStyle(Veil.accent)
+                    .insetControl(Veil.blue.opacity(0.105), radius: 12)
                 Text(tr("trial.help"))
-                    .font(.system(size: 13)).foregroundStyle(.secondary)
+                    .font(.system(size: 13)).foregroundStyle(Veil.dim)
             }
             HStack(spacing: 12) {
                 Spacer()
-                Button(tr("pin.cancel")) { finish(nil) }.keyboardShortcut(.cancelAction)
+                Button(tr("pin.cancel")) { finish(nil) }
+                    .buttonStyle(ActionStyle(primary: false, compact: true)).keyboardShortcut(.cancelAction)
                 Button(purpose.button, action: submit)
+                    .buttonStyle(ActionStyle(primary: true, compact: true))
                     .keyboardShortcut(.defaultAction)
                     .disabled(validation != nil)
             }
-            .controlSize(.large)
         }
         .font(.system(size: 14))
         .foregroundStyle(.white)
         .lineSpacing(3)
         .padding(28).frame(width: 392)
-        .background(Color(red: 0.09, green: 0.125, blue: 0.20))
+        .background(Veil.canvas)
+        .environment(\.locale, Localization.shared.locale)
         .environment(\.colorScheme, .dark)
         .ignoresSafeArea()
     }
 
+    private func passwordField(_ field: Field, title: String, value: Binding<String>) -> some View {
+        let isFocused = focus == field
+        return VStack(alignment: .leading, spacing: 7) {
+            Text(title).font(.system(size: 14, weight: .semibold))
+            HStack(spacing: 12) {
+                Image(systemName: field == .password ? "key.fill" : "checkmark.shield")
+                    .frame(width: 18)
+                    .foregroundStyle(isFocused ? Veil.accent : Veil.dim)
+                    .accessibilityHidden(true)
+                SecureField(title, text: value, prompt: Text(tr(field == .password ? "pin.placeholder" : "pin.again"))
+                    .foregroundColor(Veil.dim))
+                    .labelsHidden()
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 16))
+                    .focused($focus, equals: field)
+                    .onSubmit {
+                        if field == .password { focus = .confirmation }
+                        else { submit() }
+                    }
+            }
+            .padding(.horizontal, 13).frame(height: 46)
+            .background(isFocused ? Veil.blue.opacity(0.13) : .white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(isFocused ? Veil.accent : Veil.dim.opacity(0.5), lineWidth: isFocused ? 2 : 1)
+                .allowsHitTesting(false))
+            .contentShape(Rectangle())
+            .onTapGesture { focus = field }
+        }
+    }
+
     private func title(_ symbol: String, _ title: String) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: symbol).foregroundStyle(.blue)
+            SymbolTile(symbol: symbol, tint: Veil.accent)
             Text(title)
         }
         .font(.system(size: 21, weight: .semibold))

@@ -26,8 +26,8 @@ struct DayPlot: View {
     let day: EyeDay
     let hourly: Bool
     @State private var hover: Double?
-    private let mint = Veil.accent
-    private let amber = Color(red: 1, green: 0.74, blue: 0.40)
+    private let tint = Veil.accent
+    private let amber = Veil.gold
 
     var body: some View {
         let hours = day.hours()
@@ -46,12 +46,15 @@ struct DayPlot: View {
                     let step = size.width / Double(count)
                     if hourly {
                         for (i, sample) in hours.enumerated() {
-                            let x = (Double(i) + 0.14) * step
+                            let x = (Double(i) + 0.18) * step
                             let height = max(2, size.height * Double(sample.use) / 3600)
                             let top = size.height - height
-                            let bar = CGRect(x: x, y: top, width: step * 0.72, height: height)
-                            let fill = sample.use == 0 ? Color.white.opacity(0.14) : mint
-                            context.fill(Path(roundedRect: bar, cornerRadius: 3), with: .color(fill))
+                            let bar = CGRect(x: x, y: top, width: step * 0.64, height: height)
+                            let shade = GraphicsContext.Shading.linearGradient(
+                                Gradient(colors: [tint, Veil.blue.opacity(0.65)]),
+                                startPoint: CGPoint(x: x, y: top), endPoint: CGPoint(x: x, y: size.height))
+                            context.fill(Path(roundedRect: bar, cornerRadius: 4),
+                                         with: sample.use == 0 ? .color(.white.opacity(0.13)) : shade)
                             if sample.peak > 0 {
                                 let peak = CGRect(x: x, y: top, width: bar.width,
                                                   height: size.height * Double(sample.peak) / 3600)
@@ -68,12 +71,12 @@ struct DayPlot: View {
                             if previous + 1 == key { path.addLine(to: point) } else { path.move(to: point) }
                             previous = key
                         }
-                        context.stroke(path, with: .color(mint), lineWidth: 2)
+                        context.stroke(path, with: .color(tint), lineWidth: 2)
                     }
                     if let hover {
                         let rect = CGRect(x: floor(hover * Double(count)) * step, y: 0,
                                           width: step, height: size.height)
-                        context.fill(Path(rect), with: .color(.white.opacity(0.15)))
+                        context.fill(Path(roundedRect: rect, cornerRadius: 5), with: .color(tint.opacity(0.13)))
                     }
                 }
                 .overlay {
@@ -101,13 +104,13 @@ struct DayPlot: View {
                         EyeTime.short(bucket.use), EyeTime.short(bucket.peak))).lineLimit(1)
             } else {
                 HStack(spacing: 18) {
-                    Label(hourly ? tr("focus.use") : tr("eye.fatigue"), systemImage: "circle.fill")
-                        .foregroundStyle(mint)
-                    if hourly { Label(tr("eye.peak"), systemImage: "circle.fill").foregroundStyle(amber) }
+                    Label(hourly ? tr("focus.use") : tr("eye.fatigue"), systemImage: "circle.fill").imageScale(.small)
+                        .foregroundStyle(tint)
+                    if hourly { Label(tr("eye.peak"), systemImage: "circle.fill").imageScale(.small).foregroundStyle(amber) }
                     Spacer()
                     Text(hourly ? tr("time.minutes", 60) : "100%")
                 }
             }
-        }.font(.system(size: 11)).foregroundStyle(Veil.dim)
+        }.font(.system(size: 11.5)).foregroundStyle(Veil.dim)
     }
 }

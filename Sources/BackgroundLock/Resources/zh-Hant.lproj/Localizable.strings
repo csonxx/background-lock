@@ -13,21 +13,28 @@
 "cover.black" = "純黑時鐘";
 "cover.lake" = "月夜山湖";
 "cover.style" = "切換遮罩樣式";
-"cover.idle" = "閒置 5 分鐘後遮住螢幕";
-"cover.idleMenu" = "閒置 5 分鐘後自動遮住螢幕（本次執行）";
-"cover.session" = "僅在本次執行期間生效";
+"cover.idle" = "閒置遮幕";
+"cover.idleMenu" = "閒置 %ld 分鐘後遮住螢幕（本次執行）";
+"cover.session" = "可設為 1 到 1440 分鐘。月幕會記住時間，每次重新開啟時需手動啟用閒置遮幕。";
 "cover.software" = "允許其他自動化工具";
 "cover.softwareMenu" = "允許其他自動化工具（允許軟體輸入）";
 "cover.softwareNote" = "允許所有軟體輸入，包含按鍵重映射工具";
-"cover.softwareHelp" = "預設只允許 Codex 輸入。開啟後也允許其他 App 輸入。";
+"cover.softwareHelp" = "預設只允許 Codex 輸入。開啟後也允許其他應用程式輸入。";
 "cover.rescue" = "緊急結束";
-"cover.rescueOn" = "任何人都能按住 ⌃ ⌥ ⇧ ⌘ 8 秒，免密碼結束";
+"cover.rescueOn" = "任何人都能按住此組合鍵免密碼結束";
 "cover.rescueOff" = "已關閉緊急結束，請記住解鎖密碼";
-"cover.rescueMenu" = "按住 ⌃⌥⇧⌘ 8 秒即可免密碼結束";
+"cover.rescueMenu" = "按住 %@ %ld 秒即可免密碼結束";
+"cover.reset" = "回復預設值";
+"cover.extraKey" = "其他按鍵";
+"cover.noKey" = "僅使用變更鍵";
+"cover.hold" = "按住時間";
+"cover.keyHint" = "至少選兩個變更鍵，或一個變更鍵搭配一個其他按鍵。";
+"cover.delay" = "閒置時間";
+"cover.range" = "請輸入 1 到 1440 之間的整數。";
 
 "help.title" = "使用說明";
 "help.first" = "首次使用請先授權，再試用 30 秒。啟用遮罩前請設定 4 到 18 個字元的密碼。";
-"help.unlock" = "解鎖時先按 Return，看到輸入提示後再輸密碼，最後按 Return。出現安全輸入警告時請勿輸入密碼。";
+"help.unlock" = "先按傳回鍵，等輸入框出現後再輸入月幕密碼，最後按傳回鍵確認。出現安全輸入警告時，請勿輸入密碼。";
 "help.privacy" = "Mac 仍保持登入，結束月幕就能看到桌面。如需保護機密資料，請使用 macOS 的「鎖定螢幕」。";
 "help.reopen" = "關閉視窗後，按一下選單列的月幕圖示重新開啟。";
 
@@ -46,7 +53,7 @@
 "trial.go" = "開始試用";
 "trial.result" = "試用結果";
 "trial.code" = "記下本次試用碼，倒數計時結束後會自動恢復。";
-"trial.help" = "提前結束時，按 Return，看到提示後輸入試用碼，再按 Return。試用結果可在選單列或控制視窗檢視。";
+"trial.help" = "若要提前結束，先按傳回鍵。等輸入框出現後，輸入試用碼，再按傳回鍵確認。試用結果可在選單列或控制視窗查看。";
 "trial.last" = "上次試用 · %@";
 "trial.interrupted" = "試用期間鍵盤攔截曾中斷";
 "trial.keys" = "按鍵";
@@ -60,7 +67,7 @@
 "trial.left" = "試用剩餘 %ld 秒";
 
 "pin.name" = "解鎖密碼";
-"pin.action" = "設定";
+"pin.action" = "設定密碼";
 "pin.menu" = "設定解鎖密碼…";
 "pin.title" = "設定解鎖密碼";
 "pin.type" = "輸入密碼";
@@ -74,16 +81,24 @@
 "pin.enable" = "儲存並啟用";
 "pin.cover" = "儲存並遮住螢幕";
 "pin.cancel" = "取消";
+"pin.guide" = "遮住螢幕後按傳回鍵輸入密碼";
+"pin.placeholder" = "4 到 18 個字元，區分大小寫";
 
-"unlock.menu" = "輸入密碼解鎖";
+"unlock.menu" = "按傳回鍵輸入密碼";
 "unlock.secure" = "安全輸入中，請勿輸入密碼";
-"unlock.begin" = "按 Return 開始解鎖";
-"unlock.normal" = "依美式鍵盤配置輸入月幕密碼，再按 Return";
-"unlock.trial" = "輸入試用碼，按 Return 確認";
-"unlock.release" = "放開 Return 鍵完成解鎖";
-"unlock.long" = "最多 18 個字元，請按 Delete 刪除多餘字元";
+"unlock.begin" = "按傳回鍵開始解鎖";
+"unlock.normal" = "請輸入月幕密碼";
+"unlock.trial" = "請輸入 6 位試用碼";
+"unlock.release" = "放開傳回鍵完成解鎖";
+"unlock.long" = "最多 18 個字元，請按刪除鍵刪除多餘字元";
 "unlock.retry" = "密碼錯誤，請重新輸入";
 "unlock.wait" = "%ld 秒後重試";
+"unlock.ready" = "等輸入框出現後，再輸入月幕密碼";
+"unlock.readyTrial" = "等輸入框出現後，再輸入試用碼";
+"unlock.confirm" = "使用美式鍵盤配置，按傳回鍵確認";
+"unlock.confirmTrial" = "按傳回鍵確認";
+"unlock.placeholder" = "直接用鍵盤輸入，不用點選";
+"unlock.retryTrial" = "試用碼錯誤，請重新輸入";
 
 "error.readPin" = "無法使用解鎖密碼";
 "error.savePin" = "無法儲存解鎖密碼";
@@ -93,6 +108,7 @@
 "error.permissions" = "請在系統設定的「隱私權與安全性」中檢查「輔助使用」和「輸入監控」，重新開啟月幕後再試。";
 "error.stopped" = "鍵盤和滑鼠攔截失效，遮罩已結束";
 "error.recheck" = "請檢查系統輸入權限後重新開啟。";
+"error.keychain" = "請確認登入鑰匙圈已解鎖後再試。錯誤代碼 %ld。";
 
 "eye.title" = "護眼";
 "eye.menu" = "護眼與休息…";
@@ -130,7 +146,7 @@
 "eye.configure" = "設定規則";
 "eye.resume" = "恢復提醒";
 "eye.pause" = "暫停提醒";
-"eye.nextDay" = "直到明天";
+"eye.nextDay" = "今天都不提醒";
 "eye.halfHour" = "30 分鐘";
 "eye.hours" = "%ld 小時";
 "eye.restLabel" = "護眼休息 · 未鎖定螢幕";
@@ -151,10 +167,14 @@
 "rules.minutes" = "分鐘";
 "rules.rest" = "休息時間";
 "rules.seconds" = "秒";
-"rules.repeat" = "滿格重複間隔";
+"rules.repeat" = "重複提醒間隔";
 "rules.short" = "20 分鐘 / 20 秒";
 "rules.long" = "60 分鐘 / 5 分鐘";
-"rules.fatigue" = "百分比只用來安排休息。離開時按休息時間等比例回落。";
+"rules.limit" = "最長累計使用時間";
+"rules.limitAfter" = "累計上限";
+"rules.limitHint" = "疲勞值滿格或累計使用達到上限時提醒。短暫閒置不歸零，完整休息後重新累計。";
+"rules.fullIdle" = "閒置多久完全恢復";
+"rules.fatigue" = "兩者都從最後一次操作算起。疲勞值先慢後快地下降，完全恢復後重新計時。";
 "rules.activity" = "活動判斷";
 "rules.mode" = "模式";
 "rules.pointer" = "滑鼠、觸控式軌跡板和捲動";
@@ -184,7 +204,7 @@
 "rules.challenge" = "答題跳過";
 "rules.hidden" = "隱藏按鈕";
 "rules.noCountdown" = "通知不啟動倒數計時，不計入完成率。";
-"rules.banner" = "未授權通知時使用App 內橫幅。";
+"rules.banner" = "未授權通知時使用應用程式內的橫幅。";
 "rules.allow" = "授權通知";
 "rules.appearance" = "提醒外觀";
 "rules.message" = "提醒文字";
@@ -248,7 +268,9 @@
 "wake.until" = "至 %@";
 "cover.codex" = "預設只允許 Codex 輸入";
 "focus.later" = "5 分鐘後提醒";
-"focus.idle" = "閒置多久算休息";
+"focus.idle" = "閒置多久開始恢復";
+"focus.accumulated" = "本輪已用 %ld / %ld 分鐘";
+"focus.limitReached" = "已達累計使用上限";
 "focus.next" = "下次休息";
 "focus.nextAt" = "預計 %@ 休息";
 "focus.active" = "正在計時";
@@ -281,3 +303,19 @@
 "app.duplicate" = "月幕或舊版 BackgroundLock正在執行";
 "app.quitPrior" = "請先從選單列結束執行中的版本，再開啟月幕。";
 "rules.next" = "顯示下次休息時間";
+
+"update.title" = "軟體更新";
+"update.installed" = "目前版本";
+"update.latest" = "最新版本";
+"update.last" = "上次檢查";
+"update.automatic" = "自動下載並安裝";
+"update.notify" = "每小時檢查，僅提醒我";
+"update.manual" = "僅手動檢查";
+"update.safe" = "每小時檢查一次。下載並驗證後，下次正常結束月幕時自動安裝，不會強制重新啟動。";
+"update.hourly" = "每小時檢查一次，找到新版本時由你決定何時下載安裝。";
+"update.off" = "需要更新時，請按「檢查更新」。";
+"update.check" = "檢查更新…";
+"update.releases" = "查看發行記錄";
+"update.unavailable" = "此版本未啟用更新功能，請到 GitHub 取得最新版本。";
+"update.failed" = "無法檢查更新，請稍後再試。";
+"update.ready" = "更新已就緒，結束時自動安裝。";

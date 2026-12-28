@@ -102,13 +102,16 @@ final class MoonveilTests: XCTestCase {
         settings.idleSeconds = 15
         let input = EyeSignals(pointerAge: 1, keyboardAge: .infinity, visualChange: false)
         let quiet = EyeSignals(pointerAge: 120, keyboardAge: 180, visualChange: false)
-        XCTAssertFalse(window.working(at: start, interval: 5, input: quiet, rules: settings))
-        XCTAssertTrue(window.working(at: start, interval: 5, input: input, rules: settings))
-        XCTAssertTrue(window.working(at: start.addingTimeInterval(10), interval: 5, input: quiet, rules: settings))
-        XCTAssertFalse(window.working(at: start.addingTimeInterval(15), interval: 5, input: quiet, rules: settings))
+        XCTAssertEqual(window.idleRange(at: start, interval: 5, input: quiet, rules: settings),
+                       start.addingTimeInterval(-5)..<start)
+        XCTAssertEqual(window.idleRange(at: start, interval: 5, input: input, rules: settings),
+                       start.addingTimeInterval(-5)..<start.addingTimeInterval(-1))
+        XCTAssertNil(window.idleRange(at: start.addingTimeInterval(10), interval: 5, input: quiet, rules: settings))
+        XCTAssertEqual(window.idleRange(at: start.addingTimeInterval(15), interval: 5, input: quiet, rules: settings),
+                       start.addingTimeInterval(14)..<start.addingTimeInterval(15))
         settings.mode = .continuous
-        XCTAssertTrue(window.working(at: start.addingTimeInterval(20), interval: 5, input: quiet, rules: settings))
-        XCTAssertFalse(window.working(at: start.addingTimeInterval(300), interval: 280, input: input, rules: settings))
+        XCTAssertNil(window.idleRange(at: start.addingTimeInterval(20), interval: 5, input: quiet, rules: settings))
+        XCTAssertNotNil(window.idleRange(at: start.addingTimeInterval(300), interval: 280, input: input, rules: settings))
     }
 
     func testOldSavedDefaultsAndDailyHistoryStillLoad() throws {
@@ -122,7 +125,7 @@ final class MoonveilTests: XCTestCase {
         settings.idleSeconds = 90
         settings.message = "休息 / Break"
         let restored = try legacy(settings, removing: "idleSeconds")
-        XCTAssertEqual(restored.idleGrace, 45)
+        XCTAssertEqual(restored.idleGrace, 60)
         XCTAssertEqual(restored.message, settings.message)
         var day = EyeDay(start: start)
         day.popups = 4
@@ -139,7 +142,7 @@ final class MoonveilTests: XCTestCase {
         let dayStart = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 1)))
         var day = EyeDay(start: dayStart)
         day.record(from: dayStart.addingTimeInterval(3600), seconds: 3660, working: true,
-                   initial: 0, workSeconds: 3600, restSeconds: 300)
+                   initial: 0, workSeconds: 3600)
         let hours = day.hours(calendar: calendar)
         XCTAssertEqual(hours.count, 25)
         XCTAssertEqual(hours[1].use, 3600)

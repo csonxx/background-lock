@@ -44,18 +44,172 @@ final class EyeEngineTests: XCTestCase {
         XCTAssertTrue(VisualActivity.differs([0, 0], [0, 255]))
     }
 
-    func testProportionalWorkAndRest() {
+    func testProportionalWorkAndExplicitRest() {
         var engine = EyeEngine(now: midnight, calendar: calendar)
         var settings = rules
         settings.workMinutes = 100
         advance(&engine, settings, 35 * 60)
         XCTAssertEqual(engine.percent, 35)
-        advance(&engine, settings, 60, active: false)
+        advance(&engine, settings, 60, active: false, away: true)
         XCTAssertEqual(engine.percent, 15)
-        advance(&engine, settings, 240, active: false)
+        advance(&engine, settings, 240, active: false, away: true)
         XCTAssertEqual(engine.percent, 0)
         XCTAssertEqual(engine.day.usage, 2100)
         XCTAssertEqual(engine.day.reminders, 0)
+    }
+
+    func testSmartRecoveryMatchesTheCurveAndMinuteHistory() throws {
+        var engine = EyeEngine(now: midnight, calendar: calendar)
+        // At the end of the one-minute grace period, 48 minutes have been charged.
+        advance(&engine, rules, 48 * 60)
+        for minutes in [15, 24, 39] {
+            advance(&engine, rules, 60, active: false)
+            XCTAssertEqual(engine.remaining(rules), minutes * 60)
+            XCTAssertEqual(engine.accumulatedSeconds, 48 * 60)
+            let minute = Int(engine.clock.date.timeIntervalSince1970 / 60) - 1
+            XCTAssertEqual(engine.day.minutes[minute]?.percentage, engine.percent)
+        }
+        advance(&engine, rules, 59, active: false)
+        XCTAssertGreaterThan(engine.clock.fatigue, 0)
+        XCTAssertEqual(engine.accumulatedSeconds, 48 * 60)
+        advance(&engine, rules, 1, active: false)
+        XCTAssertEqual(engine.accumulatedSeconds, 0)
+        XCTAssertEqual(engine.remaining(rules), 3600)
+        XCTAssertEqual(engine.day.usage, 48 * 60)
+    }
+
+    func testShortPausesCannotPostponeTheCumulativeLimit() {
+        var engine = EyeEngine(now: midnight, calendar: calendar)
+        // Seven minutes of input, one minute of grace, two minutes of recovery.
+        for _ in 0..<11 {
+            XCTAssertTrue(advance(&engine, rules, 8 * 60).isEmpty)
+            XCTAssertTrue(advance(&engine, rules, 2 * 60, active: false).isEmpty)
+        }
+        XCTAssertEqual(engine.accumulatedSeconds, 88 * 60)
+        XCTAssertLessThan(engine.percent, 50)
+        XCTAssertEqual(engine.nextReminder(rules), engine.clock.date.addingTimeInterval(120))
+        var disabled = rules
+        disabled.limitEnabled = false
+        var withoutLimit = engine
+        XCTAssertTrue(advance(&withoutLimit, disabled, 120).isEmpty)
+        XCTAssertNil(withoutLimit.currentBreak)
+        XCTAssertEqual(advance(&engine, rules, 119), [.advance])
+        XCTAssertEqual(advance(&engine, rules, 1), [.reminder])
+        XCTAssertEqual(engine.accumulatedSeconds, 90 * 60)
+        XCTAssertEqual(engine.currentBreak?.reachedLimit, true)
+        XCTAssertLessThan(engine.percent, 50)
+        XCTAssertEqual(advance(&engine, rules, 300), [.finished])
+        XCTAssertEqual(engine.accumulatedSeconds, 0)
+        XCTAssertEqual(engine.nextReminder(rules), engine.clock.date.addingTimeInterval(3600))
+        XCTAssertEqual(engine.day.usage, 90 * 60)
+    }
+
+    func testLimitHonorsSkipSnoozeAndPauseWithoutDuplicateReminders() {
+        var settings = rules
+        settings.limitMinutes = 2
+        var engine = EyeEngine(now: midnight, calendar: calendar)
+        XCTAssertEqual(advance(&engine, settings, 120), [.advance, .reminder])
+        advance(&engine, settings, 20)
+        XCTAssertEqual(engine.percent, 0)
+        XCTAssertTrue(engine.canSnooze(settings))
+        engine.skip(settings)
+        XCTAssertEqual(engine.accumulatedSeconds, 120)
+        XCTAssertTrue(advance(&engine, settings, 299).isEmpty)
+        XCTAssertEqual(advance(&engine, settings, 1), [.reminder])
+        engine.snooze(settings)
+        XCTAssertEqual(engine.accumulatedSeconds, 420)
+        XCTAssertTrue(advance(&engine, settings, 299).isEmpty)
+        XCTAssertEqual(advance(&engine, settings, 1), [.reminder])
+        engine.skip(settings)
+        engine.pause(until: engine.clock.date.addingTimeInterval(600))
+        XCTAssertTrue(advance(&engine, settings, 599).isEmpty)
+        XCTAssertEqual(advance(&engine, settings, 1), [.reminder])
+        XCTAssertEqual(engine.day.reminders, 4)
+        XCTAssertTrue(advance(&engine, settings, 300, away: true).isEmpty)
+        XCTAssertEqual(engine.accumulatedSeconds, 0)
+        XCTAssertFalse(engine.reachedLimit(settings))
+    }
+
+    func testLimitAndFatigueCoincideOnceAndRespectUnavailableScreens() {
+        var settings = rules
+        settings.limitMinutes = 1
+        settings.workMinutes = 1
+        settings.style = .notification
+        var engine = EyeEngine(now: midnight, calendar: calendar)
+        XCTAssertTrue(advance(&engine, settings, 60, available: false).isEmpty)
+        XCTAssertEqual(advance(&engine, settings, 1), [.reminder])
+        XCTAssertTrue(advance(&engine, settings, 299).isEmpty)
+        XCTAssertEqual(advance(&engine, settings, 1), [.reminder])
+        XCTAssertEqual(engine.day.reminders, 2)
+        XCTAssertEqual(engine.day.popups, 0)
+    }
+
+    func testLimitPersistsThroughMidnightAndRestartDuringRecovery() throws {
+        var engine = EyeEngine(now: midnight.addingTimeInterval(-180), calendar: calendar)
+        advance(&engine, rules, 300)
+        XCTAssertEqual(engine.day.usage, 120)
+        XCTAssertEqual(engine.accumulatedSeconds, 300)
+        advance(&engine, rules, 60, active: false)
+        let data = try JSONEncoder().encode(engine.clock)
+        let saved = try JSONDecoder().decode(EyeCheckpoint.self, from: data)
+        var restored = EyeEngine(now: engine.clock.date.addingTimeInterval(60), day: engine.day, calendar: calendar)
+        restored.restore(saved, rules: rules)
+        advance(&engine, rules, 60, active: false)
+        XCTAssertEqual(restored.clock.fatigue, engine.clock.fatigue, accuracy: 0.000001)
+        XCTAssertEqual(restored.accumulatedSeconds, 300)
+        advance(&restored, rules, 120, active: false)
+        XCTAssertEqual(restored.accumulatedSeconds, 0)
+        XCTAssertEqual(restored.percent, 0)
+        XCTAssertEqual(restored.day.usage, 120)
+    }
+
+    func testCustomIdleAndUsageThresholdsAreBoundedAndBackwardCompatible() throws {
+        var settings = try JSONDecoder().decode(EyeRules.self, from: JSONEncoder().encode(rules))
+        XCTAssertTrue(settings.usesLimit)
+        XCTAssertEqual(settings.maximumMinutes, 90)
+        XCTAssertEqual(settings.idleGrace, 60)
+        XCTAssertEqual(settings.idleReset, 5)
+        settings.workMinutes = 120
+        XCTAssertEqual(settings.maximumMinutes, 120)
+        settings.limitEnabled = false
+        settings.limitMinutes = 135
+        settings.fullIdleMinutes = 7
+        settings.idleSeconds = 120
+        let restored = try JSONDecoder().decode(EyeRules.self, from: JSONEncoder().encode(settings))
+        XCTAssertFalse(restored.usesLimit)
+        XCTAssertEqual(restored.maximumMinutes, 135)
+        XCTAssertEqual(restored.recoverySeconds, 300)
+        settings.limitMinutes = -1
+        settings.fullIdleMinutes = 1
+        XCTAssertEqual(settings.maximumMinutes, 1)
+        XCTAssertEqual(settings.idleReset, 3)
+        settings.limitMinutes = .max
+        settings.fullIdleMinutes = .max
+        XCTAssertEqual(settings.maximumMinutes, 1440)
+        XCTAssertEqual(settings.idleReset, 60)
+    }
+
+    func testReturningInputDoesNotEraseTheEndOfAnIdlePeriod() {
+        let input = EyeSignals(pointerAge: .infinity, keyboardAge: 0, visualChange: false)
+        let quiet = EyeSignals(pointerAge: .infinity, keyboardAge: .infinity, visualChange: false)
+        for duration in [299, 300] {
+            var window = ActivityWindow()
+            var engine = EyeEngine(now: midnight, calendar: calendar)
+            advance(&engine, rules, 120)
+            let last = engine.clock.date
+            _ = window.idleRange(at: last, interval: 5, input: input, rules: rules)
+            for offset in stride(from: 5, through: 300, by: 5) {
+                let now = last.addingTimeInterval(Double(offset))
+                let next = EyeSignals(pointerAge: .infinity, keyboardAge: Double(300 - duration), visualChange: false)
+                let idle = window.idleRange(at: now, interval: 5, input: offset == 300 ? next : quiet, rules: rules)
+                if let idle {
+                    XCTAssertEqual(idle.lowerBound, engine.clock.date)
+                    advance(&engine, rules, Int(idle.upperBound.timeIntervalSince(idle.lowerBound)), active: false)
+                }
+                advance(&engine, rules, Int(now.timeIntervalSince(engine.clock.date)))
+            }
+            XCTAssertEqual(engine.accumulatedSeconds, duration == 300 ? 0 : 181)
+        }
     }
 
     func testBaselineAndManualCompletion() {

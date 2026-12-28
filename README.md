@@ -14,19 +14,23 @@ Moonveil puts a clock over the desktop and filters out the local keyboard and mo
 
 ## Try it for 30 seconds
 
-1. Unzip Moonveil, move it to Applications and open it. Click **Input permissions** and allow **Accessibility** and **Input Monitoring**. The app starts in English. Use the globe at the top right to switch languages.
+1. Unzip Moonveil, move it to Applications and open it. Click **Input permissions** and allow **Accessibility** and **Input Monitoring**. The app starts in English. Use the globe at the bottom of the sidebar to switch languages.
 2. Ask Codex to add a line to a blank document every five seconds for a minute. Click **Try for 30s**. Type a few letters yourself. When the cover lifts, check that Codex kept adding lines and your letters didn’t get through.
-3. Set a 4–18 character password and click **Cover Now**. When you get back, press Return, wait for the prompt, enter the password and press Return again. If you see a Secure Input warning, don’t type your password.
+3. Set a 4–18 character password and click **Cover Now**. When you get back, press Return. Once the outlined field appears, type your password and press Return again. No click needed. If you see a Secure Input warning, don’t type your password.
 
 English letters, digits, spaces and symbols all work. Passwords are case-sensitive. Use the US keyboard layout to unlock, even if the app behind Moonveil switches input languages.
 
-I left myself a way out. **Hold ⌃ ⌥ ⇧ ⌘ together for 8 seconds.** Anyone can do this. Emergency exit is on by default and you can turn it off. For privacy, use the macOS Lock Screen.
+If I get stuck, I hold **⌃ ⌥ ⇧ ⌘ for 8 seconds**. That’s the default. Click the keys next to **Emergency exit** to change the shortcut and how long to hold it (3–30 seconds). Anyone can use it, so you can turn it off. For privacy, use the macOS Lock Screen.
+
+Click **5 min** next to **Auto-cover** to set the delay (1–1440 minutes). Moonveil remembers the delay. Turn it on again each time you open the app.
 
 Just need the Mac to stay awake? Choose a duration under **Keep awake**. The default only keeps it awake while covered. Closing the lid or locking the Mac can still interrupt the task.
 
 ## Eye breaks
 
 I use Smart for coding and Continuous for videos. Try 20 minutes of work and a 20-second break. In the middle of something? Click **Snooze 5 min**. Reminders stay quiet while the screen is covered.
+
+When I’m coding, I keep stopping to check the results. Those pauses add up. **Limit total use between breaks** reminds me after 90 minutes of use. You can change it or turn it off in Settings. In Smart mode the meter starts dropping after a minute of inactivity. Five idle minutes reset the total.
 
 [Eye timer](docs/eyes-en.png) · [Break reminder](docs/eye-rest-en.png)
 

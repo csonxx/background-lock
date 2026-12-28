@@ -27,7 +27,8 @@ esac
 swift build -c release
 binary_dir=$(swift build -c release --show-bin-path)
 # Don't overwrite the last signed build if signing is refused or verification fails.
-stage="$PWD/.build/Moonveil-staging"
+stage=$(mktemp -d "$PWD/.build/Moonveil-staging.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
 app="$stage/Moonveil.app"
 output="$PWD/dist/Moonveil.app"
 
@@ -41,6 +42,19 @@ done
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
 install -m 755 "$binary_dir/BackgroundLock" "$app/Contents/MacOS/Moonveil"
 install -m 644 Info.plist "$app/Contents/Info.plist"
+# Only official builds carry a trust anchor. No signing material lives in this checkout.
+public_key="$(dirname "$pin")/updates.pub"
+if [ "$identity" != - ] && [ -s "$public_key" ]; then
+    [ "$(base64 -D < "$public_key" | wc -c | tr -d ' ')" = 32 ] || fail "Invalid update public key"
+    plutil -insert SUPublicEDKey -string "$(cat "$public_key")" "$app/Contents/Info.plist"
+fi
+# Copy the signed macOS framework, preserving its helper executables and symlinks.
+set -- "$PWD"/.build/artifacts/*/Sparkle
+[ "$#" = 1 ] && [ -d "$1" ] || fail "Cannot locate the Sparkle artifact"
+framework="$1/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
+codesign --verify --strict --deep "$framework"
+ditto "$framework" "$app/Contents/Frameworks/Sparkle.framework"
+install -m 644 "$1/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE.txt"
 install -m 644 Assets/Moonlight.png Assets/MoonlightWide.png "$app/Contents/Resources/"
 for language in en ja th zh-Hans zh-Hant ru; do
     target="$app/Contents/Resources/$language.lproj"
@@ -64,8 +78,13 @@ else
         fi
     fi
 fi
-/usr/bin/codesign --verify --strict "$app"
+/usr/bin/codesign --verify --strict --deep "$app"
 mkdir -p "$PWD/dist"
-/usr/bin/ditto "$app" "$output"
-/usr/bin/codesign --verify --strict "$output"
+# Avoid merging old Sparkle sub-bundles into the newly signed app.
+if [ -d "$output" ]; then mv "$output" "$stage/previous.app"; fi
+if ! mv "$app" "$output"; then
+    if [ -d "$stage/previous.app" ]; then mv "$stage/previous.app" "$output"; fi
+    fail "Cannot install the signed build into dist"
+fi
+/usr/bin/codesign --verify --strict --deep "$output"
 printf '%s\n' "$output"

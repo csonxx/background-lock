@@ -36,6 +36,38 @@ final class InterfaceTests: XCTestCase {
         XCTAssertEqual(CurtainPrompt(feedback: .wait(10), secureInput: false, trialSeconds: nil).message, "10 秒后重试")
     }
 
+    @MainActor func testUnlockFieldOnlyAppearsWhileAcceptingInput() async {
+        let language = Localization.shared
+        let previous = language.choice
+        defer { language.select(previous, defaults: nil) }
+        for choice in LanguageChoice.supported {
+            language.select(choice, defaults: nil)
+            for trial: Int? in [nil, 20] {
+                func prompt(_ feedback: UnlockCode.Feedback, secure: Bool = false) -> CurtainPrompt {
+                    CurtainPrompt(feedback: feedback, secureInput: secure, trialSeconds: trial)
+                }
+                let idle = prompt(.idle)
+                XCTAssertFalse(idle.showsEntry)
+                XCTAssertEqual(idle.hint, tr(trial == nil ? "unlock.ready" : "unlock.readyTrial"))
+                XCTAssertTrue(prompt(.typing(0)).showsEntry)
+                XCTAssertEqual(prompt(.typing(0)).dots, "")
+                XCTAssertEqual(prompt(.typing(18)).dots.count, 18)
+                XCTAssertTrue(prompt(.tooLong).showsEntry)
+                XCTAssertNil(prompt(.tooLong).hint)
+                XCTAssertTrue(prompt(.incorrect).showsEntry)
+                XCTAssertEqual(prompt(.incorrect).message, tr(trial == nil ? "unlock.retry" : "unlock.retryTrial"))
+                for state in [UnlockCode.Feedback.wait(30), .releasing] {
+                    XCTAssertFalse(prompt(state).showsEntry)
+                    XCTAssertNil(prompt(state).hint)
+                }
+                let secure = prompt(.typing(10), secure: true)
+                XCTAssertFalse(secure.showsEntry)
+                XCTAssertNil(secure.hint)
+                XCTAssertEqual(secure.dots, "")
+            }
+        }
+    }
+
     @MainActor func testPermissionStateRequiresBothGrants() async {
         let previous = Localization.shared.choice
         defer { Localization.shared.select(previous, defaults: nil) }
@@ -64,10 +96,10 @@ final class InterfaceTests: XCTestCase {
 
         // Send clicks to the view under the pointer. Hidden windows discard sendEvent.
         // The mouse-up stays in this test process, including during button tracking.
-        func click(_ x: CGFloat) async throws {
+        func click(_ top: CGFloat) async throws {
             try await Task.sleep(for: .milliseconds(120))
             content.layoutSubtreeIfNeeded()
-            let point = NSPoint(x: x, y: content.bounds.height - 47)
+            let point = NSPoint(x: 92, y: content.bounds.height - top)
             let hit = try XCTUnwrap(content.superview?.hitTest(point))
             let time = ProcessInfo.processInfo.systemUptime
             let down = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [],
@@ -85,15 +117,15 @@ final class InterfaceTests: XCTestCase {
 
         for language in LanguageChoice.supported {
             Localization.shared.select(language, defaults: nil)
-            // Tab centers in the fixed 900 x 628 panel.
-            let centers: [CGFloat] = [.chinese, .traditionalChinese].contains(language) ? [375, 467, 580] : [398, 510, 615]
+            // Fixed sidebar row centers. Use the same hit targets in all languages.
+            let centers: [CGFloat] = [183, 232, 281]
             for black in [false, true] {
                 state.black = black
-                for (x, page) in zip(centers, [EyeMonitor.Page.today, .history, .rules]) {
+                for (top, page) in zip(centers, [EyeMonitor.Page.today, .history, .rules]) {
                     let context = "\(language) black=\(black) destination=\(page)"
-                    try await click(x)
+                    try await click(top)
                     XCTAssertEqual(state.eye.page, page, context)
-                    try await click(290)
+                    try await click(134)
                     XCTAssertEqual(state.eye.page, .cover, context)
                 }
             }
@@ -112,7 +144,7 @@ final class InterfaceTests: XCTestCase {
     @MainActor func testOffscreenInterface() async throws {
         let previous = Localization.shared.choice
         defer { Localization.shared.select(previous, defaults: nil) }
-        for language in LanguageChoice.supported {
+        for language in LanguageChoice.supported.reversed() {
             Localization.shared.select(language, defaults: nil)
             try await renderInterface(language)
         }
@@ -129,7 +161,13 @@ final class InterfaceTests: XCTestCase {
         let panel = ControlPanel(state: state, artwork: artwork) { _ in XCTFail("Unexpected control action") }
         let window = panel.makeWindow()
         let content = try XCTUnwrap(window.contentView)
-        XCTAssertEqual(content.bounds.size, NSSize(width: 900, height: 628))
+        XCTAssertEqual(content.bounds.size, NSSize(width: 1040, height: 680))
+        // Replacing an NSHostingView can reset the window's size constraints.
+        // Capture the real panel's limits before installing any preview views.
+        let compact = window.contentMinSize
+        let wide = window.contentMaxSize
+        XCTAssertEqual(compact, NSSize(width: 984, height: 620))
+        XCTAssertEqual(wide, NSSize(width: 1260, height: 850))
         XCTAssertFalse(window.isVisible)
         guard let output = paths["BACKGROUNDLOCK_PREVIEWS"] else { return }
         let directory = URL(fileURLWithPath: output).appendingPathComponent(language.rawValue)
@@ -140,11 +178,43 @@ final class InterfaceTests: XCTestCase {
         }
         func capture(_ name: String, content: NSView) throws {
             content.layoutSubtreeIfNeeded()
-            let rep = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+            let rep = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds),
+                                    "\(name) \(content.bounds.size)")
             content.cacheDisplay(in: content.bounds, to: rep)
             try save(rep.representation(using: .png, properties: [:]), name)
         }
         try capture("ControlPanel", content: content)
+        let checkSizes = language == .russian || language == .chinese
+        let standard = content.bounds.size
+        func resized(_ size: NSSize, _ name: String, _ host: NSView) async throws {
+            window.setContentSize(size)
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(160))
+            XCTAssertEqual(host.bounds.size, size)
+            try capture(name, content: host)
+            window.setContentSize(standard)
+        }
+        if checkSizes {
+            try await resized(compact, "CompactCover", content)
+        }
+        var settings = CoverSettings()
+        if language == .english {
+            settings.flags = [.maskControl, .maskShift]
+            settings.key = 40 // K
+            settings.holdSeconds = 6
+            settings.idleMinutes = 12
+        }
+        for kind in [CoverSettingsEditor.Kind.rescue, .idle] {
+            let editor = CoverSettingsEditor(kind: kind, settings: settings) { _ in
+                XCTFail("Preview must not save settings")
+            }
+            let host = NSHostingView(rootView: editor.background(Veil.background))
+            let panel = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                                styleMask: [.borderless], backing: .buffered, defer: false)
+            panel.contentView = host
+            try capture(kind == .rescue ? "RescueSettings" : "IdleSettings", content: host)
+            XCTAssertFalse(panel.isVisible)
+        }
         // Switch languages while the original hosting view is still attached.
         if language == .chinese {
             Localization.shared.select(.english, defaults: nil)
@@ -154,6 +224,8 @@ final class InterfaceTests: XCTestCase {
             let after = try Data(contentsOf: directory.appendingPathComponent("SwitchedToEnglish.png"))
             XCTAssertNotEqual(before, after)
             Localization.shared.select(language, defaults: nil)
+            try await Task.sleep(for: .milliseconds(250))
+            try capture("SwitchedToChinese", content: content)
         }
         state.accessibility = true
         state.monitoring = true
@@ -198,6 +270,10 @@ final class InterfaceTests: XCTestCase {
             eye.page = page
             try await Task.sleep(for: .milliseconds(300))
             try capture(name, content: dashboard)
+            if checkSizes {
+                try await resized(compact, "Compact" + name, dashboard)
+                if page == .today { try await resized(wide, "Wide" + name, dashboard) }
+            }
         }
         let restStart = Date()
         let rest = EyeBreak(start: restStart, end: restStart.addingTimeInterval(300), style: .mini, challenge: 31)
@@ -206,7 +282,9 @@ final class InterfaceTests: XCTestCase {
         reminder.sizingOptions = []
         reminder.safeAreaRegions = []
         window.contentView = reminder
-        window.setContentSize(NSSize(width: 368, height: 260))
+        window.contentMinSize = .zero
+        window.setContentSize(EyeRestView.miniSize)
+        XCTAssertEqual(reminder.bounds.size, EyeRestView.miniSize)
         try capture("EyeRest", content: reminder)
         XCTAssertFalse(window.isVisible)
 
@@ -223,13 +301,17 @@ final class InterfaceTests: XCTestCase {
             XCTAssertFalse(dialog.isVisible)
         }
         let scenes: [(String, Int, Int, UnlockCode.Feedback, Bool, Int?)] = [
-            ("Curtain", 1470, 956, .idle, false, nil), ("PasswordMax", 320, 640, .typing(18), false, nil), ("Trial", 1920, 1080, .typing(4), false, 18),
+            ("Curtain", 1470, 956, .idle, false, nil),
+            ("Entry", 1280, 800, .typing(0), false, nil),
+            ("Retry", 800, 600, .incorrect, false, nil),
+            ("BlackEntry", 1024, 640, .typing(4), false, nil),
+            ("PasswordMax", 320, 640, .typing(18), false, nil), ("Trial", 1920, 1080, .typing(4), false, 18),
             ("Warning", 390, 740, .typing(4), true, 18), ("TooLong", 390, 740, .tooLong, false, nil),
             ("Release", 800, 600, .releasing, false, nil)
         ]
         for (name, width, height, feedback, secure, trial) in scenes {
             let prompt = CurtainPrompt(feedback: feedback, secureInput: secure, trialSeconds: trial)
-            let scene = CurtainContent(artwork: artwork, black: false, date: Date(), prompt: prompt)
+            let scene = CurtainContent(artwork: artwork, black: name == "BlackEntry", date: Date(), prompt: prompt)
             let renderer = ImageRenderer(content: scene.frame(width: CGFloat(width), height: CGFloat(height)))
             let cgImage = try XCTUnwrap(renderer.cgImage)
             XCTAssertEqual(cgImage.width, width)

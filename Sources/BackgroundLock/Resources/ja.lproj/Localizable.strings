@@ -13,17 +13,24 @@
 "cover.black" = "黒背景の時計";
 "cover.lake" = "月夜の湖";
 "cover.style" = "背景を変更";
-"cover.idle" = "操作がないときは5分後に隠す";
-"cover.idleMenu" = "操作がないときは5分後に隠す（今回のみ）";
-"cover.session" = "アプリを終了するまで有効";
+"cover.idle" = "自動で隠す";
+"cover.idleMenu" = "操作がないときは %ld 分後に画面を隠す（今回のみ）";
+"cover.session" = "1〜1440 分で設定できます。時間は保存されます。自動で隠す機能は起動するたびにオンにしてください。";
 "cover.software" = "ほかの自動化も許可";
 "cover.softwareMenu" = "ほかのアプリからの入力を許可";
 "cover.softwareNote" = "キー割り当てツールを含む全アプリの入力を許可";
 "cover.softwareHelp" = "通常は Codex からの入力のみ許可します。オンにするとほかのアプリからの入力も許可します。";
 "cover.rescue" = "緊急終了";
-"cover.rescueOn" = "⌃ ⌥ ⇧ ⌘ を8秒間押すとパスワード不要で終了";
+"cover.rescueOn" = "誰でもパスワードなしで終了できます";
 "cover.rescueOff" = "緊急終了はオフです。パスワードを忘れないでください。";
-"cover.rescueMenu" = "⌃⌥⇧⌘ を8秒間押してパスワードなしで終了";
+"cover.rescueMenu" = "%@ を %ld 秒間押すとパスワードなしで終了します";
+"cover.reset" = "初期値に戻す";
+"cover.extraKey" = "追加キー";
+"cover.noKey" = "修飾キーのみ";
+"cover.hold" = "長押し時間";
+"cover.keyHint" = "修飾キーを 2 つ以上、または修飾キーと追加キーを 1 つずつ選んでください。";
+"cover.delay" = "操作しない時間";
+"cover.range" = "1〜1440 の整数を入力してください。";
 
 "help.title" = "ヘルプ";
 "help.first" = "入力を許可し、まず30秒間お試しください。通常の使用には4〜18文字のパスワードを設定します。";
@@ -74,16 +81,24 @@
 "pin.enable" = "保存して有効にする";
 "pin.cover" = "保存して隠す";
 "pin.cancel" = "キャンセル";
+"pin.guide" = "解除はリターンキーから";
+"pin.placeholder" = "4〜18文字（大文字と小文字を区別）";
 
 "unlock.menu" = "パスワードを入力して解除";
 "unlock.secure" = "セキュア入力中です。パスワードを入力しないでください。";
-"unlock.begin" = "Return を押して解除を開始";
-"unlock.normal" = "米国配列でアプリのパスワードを入力して Return を押してください";
-"unlock.trial" = "試用コードを入力して Return を押してください";
+"unlock.begin" = "リターンキーで解除を開始";
+"unlock.normal" = "アプリのパスワードを入力";
+"unlock.trial" = "6桁の試用コードを入力";
 "unlock.release" = "Return を離すと解除されます";
 "unlock.long" = "18文字までです。余分な文字は Delete で削除できます。";
 "unlock.retry" = "入力が違います。もう一度お試しください。";
 "unlock.wait" = "%ld秒後にもう一度お試しください";
+"unlock.ready" = "入力欄が表示されてからパスワードを入力してください。";
+"unlock.readyTrial" = "入力欄が表示されてから試用コードを入力してください。";
+"unlock.confirm" = "米国配列で入力し、リターンキーで確定";
+"unlock.confirmTrial" = "リターンキーで確定";
+"unlock.placeholder" = "クリックせずに入力できます";
+"unlock.retryTrial" = "試用コードが違います。もう一度入力してください。";
 
 "error.readPin" = "解除用パスワードを読み込めません";
 "error.savePin" = "解除用パスワードを保存できません";
@@ -93,6 +108,7 @@
 "error.permissions" = "「システム設定」→「プライバシーとセキュリティ」で「アクセシビリティ」と「入力監視」を確認し、アプリを開き直してください。";
 "error.stopped" = "入力のブロックが停止し、デスクトップが表示されています。";
 "error.recheck" = "もう一度画面を隠す前に、入力の許可を確認してください。";
+"error.keychain" = "ログインキーチェーンへのアクセスを確認し、再度お試しください。エラー %ld。";
 
 "eye.title" = "目の休憩";
 "eye.menu" = "目の休憩…";
@@ -130,7 +146,7 @@
 "eye.configure" = "設定";
 "eye.resume" = "再開";
 "eye.pause" = "一時停止";
-"eye.nextDay" = "明日まで";
+"eye.nextDay" = "今日は通知しない";
 "eye.halfHour" = "30分";
 "eye.hours" = "%ld時間";
 "eye.restLabel" = "目の休憩 · Mac は未ロック";
@@ -151,10 +167,14 @@
 "rules.minutes" = "分";
 "rules.rest" = "休憩時間";
 "rules.seconds" = "秒";
-"rules.repeat" = "100% での通知間隔";
+"rules.repeat" = "再通知の間隔";
 "rules.short" = "20分 / 20秒";
 "rules.long" = "60分 / 5分";
-"rules.fatigue" = "作業中はゲージが上がり、休憩すると下がります。";
+"rules.limit" = "累計使用時間の上限";
+"rules.limitAfter" = "上限時間";
+"rules.limitHint" = "疲労度が満タンになるか、累計時間が上限に達すると通知します。短い中断では累計はリセットされません。";
+"rules.fullIdle" = "完全に回復するまで";
+"rules.fatigue" = "どちらも最後の操作から数えます。疲労度は最初はゆっくり、徐々に速く下がり、完全に回復すると累計がリセットされます。";
 "rules.activity" = "操作の検出";
 "rules.mode" = "モード";
 "rules.pointer" = "マウス、トラックパッド、スクロール";
@@ -248,7 +268,9 @@
 "wake.until" = "%@まで";
 "cover.codex" = "ソフトウェア入力は Codex のみ許可";
 "focus.later" = "5分後に通知";
-"focus.idle" = "操作がないときに休憩とみなすまで";
+"focus.idle" = "回復を開始するまで";
+"focus.accumulated" = "累計 %ld / %ld 分";
+"focus.limitReached" = "累計使用時間が上限に達しました";
 "focus.next" = "次の休憩";
 "focus.nextAt" = "次の休憩は%@頃";
 "focus.active" = "計測中";
@@ -281,3 +303,19 @@
 "app.duplicate" = "Moonveil または BackgroundLock がすでに起動しています。";
 "app.quitPrior" = "メニューバーから起動中のアプリを終了して、このバージョンを開いてください。";
 "rules.next" = "次の休憩時刻を表示";
+
+"update.title" = "アップデート";
+"update.installed" = "現在のバージョン";
+"update.latest" = "最新バージョン";
+"update.last" = "前回の確認";
+"update.automatic" = "自動でダウンロードしてインストール";
+"update.notify" = "1時間ごとに確認して通知のみ";
+"update.manual" = "手動で確認";
+"update.safe" = "1時間ごとに確認します。ダウンロードと検証が終わると、次回の通常終了時にインストールします。強制的な再起動はありません。";
+"update.hourly" = "1時間ごとに確認します。ダウンロードとインストールは手動で行えます。";
+"update.off" = "必要なときに「アップデートを確認」を押してください。";
+"update.check" = "アップデートを確認…";
+"update.releases" = "リリース一覧";
+"update.unavailable" = "このビルドでは自動更新を利用できません。GitHub から最新版を入手できます。";
+"update.failed" = "確認できませんでした。後でもう一度お試しください。";
+"update.ready" = "終了時にインストールします。";

@@ -34,14 +34,20 @@ struct EyeSignals {
 struct ActivityWindow {
     private var lastInput: Date?
 
-    mutating func working(at date: Date, interval: TimeInterval, input: EyeSignals, rules: EyeRules) -> Bool {
-        guard interval > 0, interval <= 90 else { lastInput = nil; return false }
-        if rules.mode == .continuous { return true }
+    /// Return the quiet part of the sample. A keystroke at the end of a full
+    /// five-minute absence must not turn the preceding five seconds into work.
+    mutating func idleRange(at date: Date, interval: TimeInterval,
+                            input: EyeSignals, rules: EyeRules) -> Range<Date>? {
+        let start = date.addingTimeInterval(-interval)
+        guard interval > 0, interval <= 90 else { lastInput = nil; return min(start, date)..<date }
+        guard rules.mode == .smart else { lastInput = nil; return nil }
+        let quietFrom = max(start, lastInput?.addingTimeInterval(Double(rules.idleGrace)) ?? start)
+        var quietUntil = date
         if input.used(within: interval, rules: rules) {
-            lastInput = date.addingTimeInterval(-input.age(rules))
+            quietUntil = date.addingTimeInterval(-input.age(rules).rounded())
+            lastInput = quietUntil
         }
-        guard let lastInput, lastInput <= date else { return false }
-        return date.timeIntervalSince(lastInput) < Double(rules.idleGrace)
+        return quietFrom < quietUntil ? quietFrom..<quietUntil : nil
     }
 }
 

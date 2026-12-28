@@ -63,6 +63,27 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(EyeTime.short(3900), "1 时 5 分")
     }
 
+    @MainActor func testChineseSwitchUpdatesPromptsAndPendingErrors() async {
+        let language = Localization.shared
+        let previous = language.choice
+        defer { language.select(previous, defaults: nil) }
+        language.select(.english, defaults: nil)
+        let error = EyeMonitor.Issue(key: "error.skipped", count: 2)
+        XCTAssertTrue(error.message.contains("Skipped"))
+        for choice in [LanguageChoice.chinese, .traditionalChinese] {
+            language.select(choice, defaults: nil)
+            XCTAssertTrue(error.message.contains("2"))
+            XCTAssertFalse(error.message.contains("Skipped"))
+            let idle = CurtainPrompt(feedback: .idle, secureInput: false, trialSeconds: nil)
+            XCTAssertTrue(idle.message.contains(choice == .chinese ? "回车键" : "傳回鍵"))
+            XCTAssertTrue(idle.hint?.contains(choice == .chinese ? "输入框" : "輸入框") == true)
+            for text in [tr("help.unlock"), tr("trial.help"), tr("unlock.long"), tr("pin.saved"),
+                         tr("unlock.confirm"), tr("error.keychain", -1), tr("pin.guide"), tr("pin.placeholder")] {
+                XCTAssertNil(text.range(of: "[A-Za-z]", options: .regularExpression), text)
+            }
+        }
+    }
+
     @MainActor func testStringTablesAndFormatArgumentsMatch() async throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()

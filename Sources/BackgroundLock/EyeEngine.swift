@@ -14,7 +14,17 @@ struct EyeRules: Codable, Equatable {
     var mode = Mode.smart
     // nil is the default for settings written before the idle threshold was adjustable.
     var idleSeconds: Int?
-    var idleGrace: Int { min(180, max(5, idleSeconds ?? 45)) }
+    var idleGrace: Int { min(180, max(5, idleSeconds ?? 60)) }
+    var fullIdleMinutes: Int?
+    var idleResetRange: ClosedRange<Int> { (idleGrace / 60 + 1)...60 }
+    var idleReset: Int { min(60, max(idleResetRange.lowerBound, fullIdleMinutes ?? 5)) }
+    var recoverySeconds: Int { idleReset * 60 - idleGrace }
+
+    // Missing fields in pre-0.8.2 preferences must not invalidate the other settings.
+    var limitEnabled: Bool?
+    var limitMinutes: Int?
+    var usesLimit: Bool { limitEnabled ?? true }
+    var maximumMinutes: Int { min(1440, max(1, limitMinutes ?? max(90, workMinutes))) }
     var pointer = true
     var keyboard = true
     var screenChanges = false
@@ -55,7 +65,9 @@ struct EyeRules: Codable, Equatable {
     }
 
     var workSeconds: Int { max(1, workMinutes) * 60 }
-    @MainActor var duration: String {
+    @MainActor var duration: String { Self.duration(restSeconds) }
+
+    @MainActor static func duration(_ restSeconds: Int) -> String {
         if restSeconds < 60 { return tr("time.seconds", restSeconds) }
         if restSeconds % 60 == 0 { return tr("time.rest", restSeconds / 60) }
         return tr("time.mixed", restSeconds / 60, restSeconds % 60)
@@ -87,7 +99,7 @@ struct EyeDay: Codable {
     }
 
     mutating func record(from start: Date, seconds: Int, working: Bool,
-                         initial: Double, workSeconds: Int, restSeconds: Int) {
+                         initial: Double, workSeconds: Int, recovery: EyeRecovery? = nil) {
         var offset = 0
         let untilPeak = Int(ceil(max(0, (1 - initial) * Double(workSeconds) - 0.000001)))
         while offset < seconds {
@@ -97,14 +109,31 @@ struct EyeDay: Codable {
             let work = working ? count : 0
             usage += work
             peak += peakTime
-            let change = Double(offset + count) / (working ? Double(workSeconds) : -Double(restSeconds))
+            let fatigue = recovery?.value(after: offset + count)
+                ?? (initial + Double(offset + count) / Double(workSeconds))
             var sample = minutes[second / 60] ?? EyeMinute()
             sample.use += work
             sample.peak += peakTime
-            sample.percentage = EyeEngine.percent(initial + change)
+            sample.percentage = EyeEngine.percent(fatigue)
             minutes[second / 60] = sample
             offset += count
         }
+    }
+}
+
+enum EyeQuickActions {
+    static let breaks = [1, 3, 5, 10]
+    static let pauses = [5, 10, 30, 60, 120, 300, 0]
+
+    @MainActor static func label(_ minutes: Int) -> String {
+        if minutes == 0 { return tr("eye.nextDay") }
+        if minutes.isMultiple(of: 60) { return tr("eye.hours", minutes / 60) }
+        return tr("time.rest", minutes)
+    }
+
+    static func pauseDeadline(minutes: Int, from date: Date, calendar: Calendar = .current) -> Date {
+        if minutes == 0 { return calendar.dateInterval(of: .day, for: date)!.end }
+        return date.addingTimeInterval(Double(minutes) * 60)
     }
 }
 
@@ -115,12 +144,31 @@ struct EyeBreak: Equatable, Identifiable {
     let style: EyeRules.Style
     let challenge: Int
     var automatic = true
+    var reachedLimit = false
+    var duration: Int { Int(end.timeIntervalSince(start)) }
     func remaining(_ date: Date) -> Int { max(0, Int(ceil(end.timeIntervalSince(date)))) }
+}
+
+/// Anchor each uninterrupted idle period once. Applying the curve to the
+/// previous sample instead would make recovery depend on polling frequency.
+struct EyeRecovery: Codable {
+    let initial: Double
+    let duration: Int
+    let curved: Bool
+    var elapsed = 0
+
+    func value(after seconds: Int) -> Double {
+        let t = min(1, (Double(elapsed) + Double(seconds)) / Double(duration))
+        // A deliberate break or a locked screen starts recovering immediately.
+        return curved ? initial * (1 - t * t) : max(0, initial - t)
+    }
 }
 
 struct EyeCheckpoint: Codable {
     var date: Date
     var fatigue = 0.0
+    var usedSinceRest: Int?
+    var recovery: EyeRecovery?
     var pauseUntil: Date?
     var repeatAfter: Date?
     var snoozedUntil: Date?
@@ -148,6 +196,11 @@ struct EyeEngine {
     }
 
     var percent: Int { Self.percent(clock.fatigue) }
+    var accumulatedSeconds: Int { clock.usedSinceRest ?? 0 }
+
+    func reachedLimit(_ rules: EyeRules) -> Bool {
+        rules.usesLimit && accumulatedSeconds >= rules.maximumMinutes * 60
+    }
 
     mutating func restore(_ saved: EyeCheckpoint, rules: EyeRules) {
         // If the clock moved back before restart, don't account the same saved minutes twice.
@@ -156,17 +209,23 @@ struct EyeEngine {
             clock.date = Date(timeIntervalSince1970: floor(saved.date.timeIntervalSince1970))
         }
         let elapsed = max(0, clock.date.timeIntervalSince(saved.date))
-        clock.fatigue = max(0, min(1, saved.fatigue) - elapsed / Double(rules.restSeconds))
-        clock.pauseUntil = saved.pauseUntil.flatMap { $0 > clock.date ? $0 : nil }
-        if clock.fatigue > 0 {
-            clock.repeatAfter = saved.repeatAfter
-            clock.snoozedUntil = saved.snoozedUntil
-            clock.warned = saved.warned && remaining(rules) <= 60
+        clock.fatigue = max(0, min(1, saved.fatigue))
+        clock.usedSinceRest = min(Int.max / 2, max(0, saved.usedSinceRest ?? 0))
+        if let recovery = saved.recovery, (1...3600).contains(recovery.duration),
+           (0..<recovery.duration).contains(recovery.elapsed), (0...1).contains(recovery.initial) {
+            clock.recovery = recovery
         }
+        clock.pauseUntil = saved.pauseUntil.flatMap { $0 > clock.date ? $0 : nil }
+        clock.repeatAfter = saved.repeatAfter
+        clock.snoozedUntil = saved.snoozedUntil
+        if elapsed >= 1 { recover(seconds: Int(min(elapsed, 3600)), idle: false, rules: rules) }
+        clock.warned = saved.warned && remaining(rules) <= 60
     }
 
     func remaining(_ rules: EyeRules) -> Int {
-        max(0, Int(ceil((1 - clock.fatigue) * Double(rules.workSeconds) - 0.000001)))
+        let natural = max(0, Int(ceil((1 - clock.fatigue) * Double(rules.workSeconds) - 0.000001)))
+        guard rules.usesLimit else { return natural }
+        return min(natural, max(0, rules.maximumMinutes * 60 - accumulatedSeconds))
     }
 
     /// Estimate under continued use. Activity pauses and recovery move this deadline.
@@ -179,7 +238,7 @@ struct EyeEngine {
 
     func canSnooze(_ rules: EyeRules) -> Bool {
         currentBreak?.automatic == true && rules.enabled && rules.reminders && rules.skip == .button &&
-            clock.fatigue > 0 && clock.pauseUntil == nil
+            (clock.fatigue > 0 || reachedLimit(rules)) && clock.pauseUntil == nil
     }
 
     mutating func snooze(_ rules: EyeRules) {
@@ -196,7 +255,7 @@ struct EyeEngine {
 
     mutating func pause(until date: Date?) { clock.pauseUntil = date }
 
-    mutating func start(_ rules: EyeRules, manual: Bool = false) {
+    mutating func start(_ rules: EyeRules, manual: Bool = false, minutes: Int? = nil) {
         guard rules.enabled, currentBreak == nil else { return }
         let style = manual && rules.style == .notification ? EyeRules.Style.mini : rules.style
         day.reminders += 1
@@ -204,8 +263,15 @@ struct EyeEngine {
         clock.repeatAfter = clock.date.addingTimeInterval(Double(rules.repeatMinutes * 60))
         guard style != .notification else { return }
         day.popups += 1
-        currentBreak = EyeBreak(start: clock.date, end: clock.date.addingTimeInterval(Double(rules.restSeconds)),
-                                style: style, challenge: Int.random(in: 11...79), automatic: !manual)
+        var duration = rules.restSeconds
+        if manual, let minutes, EyeQuickActions.breaks.contains(minutes) {
+            duration = minutes * 60
+        }
+        // A one-off break owns its duration without changing the saved plan.
+        clock.recovery = nil
+        currentBreak = EyeBreak(start: clock.date, end: clock.date.addingTimeInterval(Double(duration)),
+                                style: style, challenge: Int.random(in: 11...79), automatic: !manual,
+                                reachedLimit: !manual && reachedLimit(rules))
     }
 
     mutating func skip(_ rules: EyeRules, answer: Int? = nil) {
@@ -213,7 +279,8 @@ struct EyeEngine {
         if rules.skip == .challenge && answer != session.challenge + 17 { return }
         interrupt()
         // A manual rest can finish recovery before its countdown ends.
-        clock.repeatAfter = clock.fatigue == 0 ? nil : clock.date.addingTimeInterval(Double(rules.repeatMinutes * 60))
+        clock.repeatAfter = clock.fatigue == 0 && !reachedLimit(rules)
+            ? nil : clock.date.addingTimeInterval(Double(rules.repeatMinutes * 60))
     }
 
     mutating func interrupt() {
@@ -250,7 +317,7 @@ struct EyeEngine {
         let working = active && !away && currentBreak == nil && gap > 0 && gap <= 90
         if gap > 3600 {
             interrupt()
-            recover(seconds: Int(gap), rules: rules)
+            resetAfterRest()
             clock.date = now
         }
         while now.timeIntervalSince(clock.date) >= 1 {
@@ -258,14 +325,20 @@ struct EyeEngine {
             let midnight = calendar.date(byAdding: .day, value: 1, to: day.start)!
             let seconds = Int(min(now, midnight).timeIntervalSince(clock.date))
             guard seconds > 0 else { break }
-            day.record(from: clock.date, seconds: seconds, working: working, initial: clock.fatigue,
-                       workSeconds: rules.workSeconds, restSeconds: rules.restSeconds)
+            let initial = clock.fatigue
+            let recovery: EyeRecovery?
             if working {
+                recovery = nil
+                clock.recovery = nil
+                clock.usedSinceRest = accumulatedSeconds + seconds
                 clock.fatigue = min(1, clock.fatigue + Double(seconds) / Double(rules.workSeconds))
                 if percent == 100 { clock.fatigue = 1 }
             } else {
-                recover(seconds: seconds, rules: rules)
+                let idle = !away && currentBreak == nil && rules.mode == .smart
+                recovery = recover(seconds: seconds, idle: idle, rules: rules)
             }
+            day.record(from: clock.date, seconds: seconds, working: working, initial: initial,
+                       workSeconds: rules.workSeconds, recovery: recovery)
             clock.date.addTimeInterval(Double(seconds))
         }
         if let session = currentBreak, now >= session.end {
@@ -280,10 +353,11 @@ struct EyeEngine {
             }
         }
         if let delayed = clock.snoozedUntil, now < delayed { return events }
-        if clock.snoozedUntil != nil || (percent == 100 && (clock.repeatAfter.map({ now >= $0 }) ?? true)) {
+        if clock.snoozedUntil != nil || (remaining(rules) == 0 && (clock.repeatAfter.map({ now >= $0 }) ?? true)) {
             start(rules)
             events.append(.reminder)
         } else if rules.advance, rules.style != .notification, rules.workMinutes > 1,
+                  (!rules.usesLimit || rules.maximumMinutes > 1),
                   !clock.warned, (1...60).contains(remaining(rules)),
                   clock.repeatAfter.map({ now.addingTimeInterval(60) >= $0 }) ?? true {
             clock.warned = true
@@ -292,14 +366,29 @@ struct EyeEngine {
         return events
     }
 
-    private mutating func recover(seconds: Int, rules: EyeRules) {
-        clock.fatigue = max(0, clock.fatigue - Double(seconds) / Double(rules.restSeconds))
-        if clock.fatigue < 0.0000001 {
-            clock.fatigue = 0
-            clock.repeatAfter = nil
-            clock.snoozedUntil = nil
+    @discardableResult
+    private mutating func recover(seconds: Int, idle: Bool, rules: EyeRules) -> EyeRecovery {
+        let start = clock.recovery ?? EyeRecovery(initial: clock.fatigue,
+            duration: idle ? rules.recoverySeconds : (currentBreak?.duration ?? rules.restSeconds), curved: idle)
+        if start.elapsed + seconds >= start.duration {
+            resetAfterRest()
+        } else {
+            clock.fatigue = start.value(after: seconds)
+            var continued = start
+            continued.elapsed += seconds
+            clock.recovery = continued
+            if remaining(rules) > 60 { clock.warned = false }
         }
-        if remaining(rules) > 60 { clock.warned = false }
+        return start
+    }
+
+    private mutating func resetAfterRest() {
+        clock.fatigue = 0
+        clock.usedSinceRest = 0
+        clock.recovery = nil
+        clock.warned = false
+        clock.repeatAfter = nil
+        clock.snoozedUntil = nil
     }
 
     private mutating func rollDay(at date: Date) {
@@ -316,9 +405,7 @@ struct EyeEngine {
         } else {
             day.completed += 1
         }
-        clock.fatigue = 0
-        clock.warned = false
-        clock.repeatAfter = nil
+        resetAfterRest()
         currentBreak = nil
     }
 }

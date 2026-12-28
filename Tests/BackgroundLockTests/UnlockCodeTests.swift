@@ -43,6 +43,104 @@ final class UnlockCodeTests: XCTestCase {
         XCTAssertNil(AppDelegate.nextIdleCheck(idle: 300, ready: true))
     }
 
+    func testCustomEmergencyShortcutNeedsItsOwnModifiersKeyAndDuration() {
+        var settings = CoverSettings()
+        settings.flags = [.maskControl, .maskShift]
+        settings.key = CGKeyCode(kVK_ANSI_K)
+        settings.holdSeconds = 3
+        XCTAssertEqual(settings.shortcut, "⌃⇧K")
+        var hold = RescueSwitch.Hold(settings: settings)
+        let pressed: (CGKeyCode) -> Bool = { $0 == CGKeyCode(kVK_ANSI_K) }
+        for second in 0...8 {
+            XCTAssertFalse(hold.triggered(flags: CoverSettings.modifierMask, now: Double(second), keyDown: pressed))
+        }
+        for second in 9...11 {
+            XCTAssertFalse(hold.triggered(flags: settings.flags, now: Double(second), keyDown: pressed))
+        }
+        XCTAssertFalse(hold.triggered(flags: settings.flags, now: 12, keyDown: { _ in false }))
+        for second in 13...15 {
+            XCTAssertFalse(hold.triggered(flags: settings.flags, now: Double(second), keyDown: pressed))
+        }
+        XCTAssertTrue(hold.triggered(flags: settings.flags.union(.maskAlphaShift), now: 16, keyDown: pressed))
+    }
+
+    func testCoverSettingsValidateCombinationsAndRanges() {
+        var value = CoverSettings()
+        XCTAssertTrue(value.isValid)
+        XCTAssertEqual(value.shortcut, "⌃⌥⇧⌘")
+        XCTAssertEqual(value.holdSeconds, 8)
+        XCTAssertEqual(value.idleInterval, 300)
+        XCTAssertEqual(Set(CoverSettings.keys.map(\.code)).count, 42)
+        XCTAssertEqual(Set(CoverSettings.keys.map(\.symbol)).count, 42)
+        value.flags = [.maskShift]
+        XCTAssertFalse(value.isValid)
+        value.key = CGKeyCode(kVK_ANSI_A)
+        XCTAssertTrue(value.isValid)
+        value.flags = []
+        XCTAssertFalse(value.isValid)
+        value.flags = [.maskControl, .maskAlphaShift]
+        XCTAssertFalse(value.isValid)
+        value.flags = [.maskCommand, .maskAlternate]
+        value.key = .max
+        XCTAssertFalse(value.isValid)
+        value.key = nil
+        XCTAssertTrue(value.isValid)
+        for seconds in [2, 3, 30, 31] {
+            value.holdSeconds = seconds
+            XCTAssertEqual(value.isValid, seconds == 3 || seconds == 30)
+        }
+        value.holdSeconds = 7
+        for minutes in [0, 1, 1440, 1441] {
+            value.idleMinutes = minutes
+            XCTAssertEqual(value.isValid, minutes == 1 || minutes == 1440)
+        }
+    }
+
+    func testCoverSettingsPersistAndInvalidDataFallsBack() throws {
+        let suite = "test.cover." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(CoverSettings.load(from: defaults), CoverSettings())
+        var value = CoverSettings()
+        value.idleMinutes = 12
+        value.holdSeconds = 6
+        value.flags = [.maskCommand]
+        value.key = CGKeyCode(kVK_ANSI_0)
+        value.save(to: defaults)
+        let saved = CoverSettings.load(from: defaults)
+        XCTAssertEqual(saved, value)
+        value.idleMinutes = -1
+        value.save(to: defaults)
+        XCTAssertEqual(CoverSettings.load(from: defaults), saved)
+        defaults.set(try JSONEncoder().encode(value), forKey: "coverSettings")
+        XCTAssertEqual(CoverSettings.load(from: defaults), CoverSettings())
+        defaults.set(Data([1, 2]), forKey: "coverSettings")
+        XCTAssertEqual(CoverSettings.load(from: defaults), CoverSettings())
+    }
+
+    @MainActor func testConfiguredMenuLabelsAndIdleDeadline() async {
+        let language = Localization.shared
+        let previous = language.choice
+        defer { language.select(previous, defaults: nil) }
+        var value = CoverSettings()
+        value.idleMinutes = 17
+        value.holdSeconds = 11
+        value.flags = [.maskControl, .maskAlternate]
+        value.key = CGKeyCode(kVK_ANSI_K)
+        for choice in LanguageChoice.supported {
+            language.select(choice, defaults: nil)
+            XCTAssertTrue(value.rescueLabel.contains("⌃⌥K"))
+            XCTAssertTrue(value.rescueLabel.contains("11"))
+            XCTAssertTrue(value.idleLabel.contains("17"))
+        }
+        XCTAssertEqual(value.idleInterval, 1020)
+        XCTAssertEqual(AppDelegate.nextIdleCheck(idle: 300, ready: true, idleInterval: value.idleInterval), 720)
+        XCTAssertEqual(AppDelegate.nextIdleCheck(idle: 1020, ready: false, idleInterval: value.idleInterval), 10)
+        XCTAssertNil(AppDelegate.nextIdleCheck(idle: 1020, ready: true, idleInterval: value.idleInterval))
+        value.idleMinutes = 1
+        XCTAssertNil(AppDelegate.nextIdleCheck(idle: 60, ready: true, idleInterval: value.idleInterval))
+    }
+
     func testEntryRequiresReturnAndResetsOnInterruption() {
         var code = UnlockCode(password: Data("123456".utf8))
         XCTAssertNil(code.keyDown(Int64(kVK_ANSI_1), now: 0))
