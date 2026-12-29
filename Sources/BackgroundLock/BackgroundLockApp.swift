@@ -7,6 +7,15 @@ import Carbon.HIToolbox
 @MainActor
 enum BackgroundLockApp {
     static func main() {
+        if CommandLine.arguments.count == 2, CommandLine.arguments[1] == BacklightWorker.checkArgument {
+            alarm(10)
+            exit(BacklightWorker.checkExternal() ? 0 : 1)
+        }
+        if CommandLine.arguments.count == 3, CommandLine.arguments[1] == BacklightWorker.argument,
+           let group = BacklightWorker.Group(rawValue: CommandLine.arguments[2]) {
+            BacklightWorker.run(group)
+            return
+        }
         let application = NSApplication.shared
         // Older builds share this bundle ID, the password and the same daily records.
         if let id = Bundle.main.bundleIdentifier,
@@ -36,13 +45,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var lock: LocalInputLock?
     private var rescue: RescueSwitch?
     private var curtains: [LockCurtain] = []
+    private let backlight = BacklightController()
+    private var suspended = false
     private var sleepActivity: NSObjectProtocol?
     private var wakeTimer: Timer?
     private var healthTimer: Timer?
     private var trialDeadline: TimeInterval?
     private var lastTrial: (reason: String, checks: LocalInputLock.TrialChecks)?
     private var idleTimer: Timer?
-    private var idlePassword: Data?
+    private var idlePassword: PasswordVerifier?
     private var black: Bool {
         get { UserDefaults.standard.bool(forKey: "blackClock") }
         set { UserDefaults.standard.set(newValue, forKey: "blackClock") }
@@ -56,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationDidFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.register(defaults: ["allowRescue": true])
         controls.settings = CoverSettings.load()
+        backlight.recoverIfNeeded()
         controls.updates.start { [weak self] in
             guard let self else { return true }
             return self.lock != nil || self.eye.isAway || self.eye.engine.currentBreak != nil ||
@@ -80,7 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification,
                      NSWorkspace.sessionDidBecomeActiveNotification] {
-            workspace.addObserver(self, selector: #selector(scheduleIdleTimer), name: name, object: nil)
+            workspace.addObserver(self, selector: #selector(resumeInput), name: name, object: nil)
         }
     }
 
@@ -91,14 +103,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         if lock == nil {
-            refreshPermissions()
+            refreshAccessStatus()
             eye.checkNotificationPermission()
         }
     }
 
-    private func refreshPermissions() {
+    private func refreshAccessStatus() {
         controls.accessibility = AXIsProcessTrusted()
         controls.monitoring = CGPreflightListenEventAccess()
+        controls.refreshPasswordStatus()
     }
 
     @objc private func showControlPanel() {
@@ -111,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             window = panel.makeWindow()
             window?.center()
         }
-        refreshPermissions()
+        refreshAccessStatus()
         NSApp.activate()
         window?.deminiaturize(nil)
         window?.makeKeyAndOrderFront(nil)
@@ -148,6 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        backlight.setDimmed(false)
         wakeTimer?.invalidate()
         if let sleepActivity { ProcessInfo.processInfo.endActivity(sleepActivity) }
         eye.shutdown()
@@ -232,7 +246,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             addItem(controls.settings.idleLabel, action: #selector(toggleIdle), to: menu)
                 .state = idlePassword == nil ? .off : .on
             menu.addItem(.separator())
-            addItem(tr("pin.menu"), action: #selector(changePassword), to: menu)
+            addItem(controls.passwordStatus.menuTitle, action: #selector(changePassword), to: menu)
             menu.addItem(.separator())
             addItem(tr("update.check"), action: #selector(checkUpdates), to: menu)
                 .isEnabled = controls.updates.canCheck
@@ -323,8 +337,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc private func suspendInput() {
         // Uptime pauses during sleep. A pending password or key release must not survive it.
+        suspended = true
         lock?.interruptEntry()
+        lock?.resetDimming()
+        backlight.setDimmed(false)
         pauseIdleTimer()
+    }
+
+    @objc private func resumeInput() {
+        suspended = false
+        lock?.resetDimming()
+        refreshCurtains()
+        backlight.recoverIfNeeded()
+        scheduleIdleTimer()
     }
 
     private func pauseIdleTimer() {
@@ -360,38 +385,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             checkAfterIdleDelay(delay)
             return
         }
-        beginCover(password: password, trial: false)
+        guard (try? PasswordStore.local.current()) == password else {
+            idlePassword = nil
+            controls.refreshPasswordStatus()
+            updateMenu()
+            return
+        }
+        beginCover(credential: .saved(password))
     }
 
-    private func configuredPassword(for button: String) -> Data? {
+    private func configuredPassword(for button: String) -> PasswordVerifier? {
         do {
-            return try PasswordStore.load() ?? setPassword(button: button)
+            let saved = try PasswordStore.local.load()
+            controls.recordPasswordStatus(saved == nil ? .missing : .configured)
+            return try saved ?? finishPasswordSetup(showSetupDialog(.password(button)))
         } catch {
-            showAlert(tr("error.readPin"), details: tr("error.keychain", (error as NSError).code))
+            controls.refreshPasswordStatus()
+            let key = (error as NSError).domain == NSOSStatusErrorDomain ? "error.keychain" : "error.passwordStore"
+            showAlert(tr("error.readPin"), details: tr(key, (error as NSError).code))
             return nil
         }
     }
 
     @objc private func lockDesktop() {
         guard lock == nil, let password = configuredPassword(for: tr("pin.cover")) else { return }
-        beginCover(password: password, trial: false)
+        beginCover(credential: .saved(password))
     }
 
     @objc private func tryCurtain() {
         guard lock == nil else { return }
         let trialCode = String(Int.random(in: 100000...999999))
         guard let code = showSetupDialog(.trial(trialCode)) else { return }
-        beginCover(password: code, trial: true)
+        beginCover(credential: .trial(code))
     }
 
-    private func beginCover(password: Data, trial: Bool) {
+    private func beginCover(credential: UnlockCredential) {
+        let trial = credential.isTrial
         guard lock == nil, !eye.isAway else { return }
         guard !NSScreen.screens.isEmpty, !IsSecureEventInputEnabled() else {
             showAlert(tr("error.cover"), details: tr("error.display"))
             return
         }
         let policy = LocalInputLock.InputPolicy(allowOtherSoftware: allowOtherSoftware)
-        let input = LocalInputLock(password: password, policy: policy, trial: trial) { [weak self] feedback in
+        let input = LocalInputLock(credential: credential, policy: policy, dimAfter: controls.settings.dimming.interval) { [weak self] feedback in
             if feedback == .unlocked {
                 self?.finishLock(reason: "trial.unlocked")
             } else {
@@ -423,7 +459,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     @objc private func screensChanged() {
-        guard lock != nil else { eye.presentBreak(); return }
+        guard let lock else {
+            backlight.recoverIfNeeded()
+            eye.presentBreak()
+            return
+        }
+        if !curtains.isEmpty {
+            lock.resetDimming()
+            backlight.setDimmed(false)
+        }
         let previous = curtains
         curtains = NSScreen.screens.map { LockCurtain(frame: $0.frame, artwork: artwork, black: black) }
         refreshCurtains()
@@ -450,9 +494,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard let lock else { return }
         let secure = IsSecureEventInputEnabled()
         let feedback = lock.feedback(secureInput: secure)
+        if !suspended { lock.updateDimming() }
+        backlight.setDimmed(lock.dimmed)
         let seconds = trialDeadline.map { max(0, Int(ceil($0 - ProcessInfo.processInfo.systemUptime))) }
         for curtain in curtains {
-            curtain.refresh(feedback: feedback, secureInput: secure, trialSeconds: seconds)
+            curtain.refresh(feedback: feedback, secureInput: secure, trialSeconds: seconds, dimmed: lock.dimmed)
         }
     }
 
@@ -460,6 +506,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if let checks = lock?.trialChecks { lastTrial = (reason, checks) }
         healthTimer?.invalidate()
         healthTimer = nil
+        backlight.setDimmed(false)
         curtains.forEach { $0.close() }
         curtains.removeAll()
         lock?.stop()
@@ -508,20 +555,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     @objc private func changePassword() {
+        let status = controls.passwordStatus
+        guard status != .checking else { return }
+        if status == .unavailable {
+            controls.refreshPasswordStatus()
+            return
+        }
         do {
-            if let password = try setPassword(button: tr("pin.save")), idlePassword != nil {
+            let dialog = status.isSet ? SetupDialog.Purpose.changePassword : .password(tr("pin.save"))
+            if let password = try finishPasswordSetup(showSetupDialog(dialog)), idlePassword != nil {
                 idlePassword = password
                 scheduleIdleTimer()
             }
         } catch {
-            showAlert(tr("error.savePin"), details: tr("error.keychain", (error as NSError).code))
+            showAlert(tr("error.savePin"), details: tr("error.passwordStore", (error as NSError).code))
         }
     }
 
-    private func setPassword(button: String) throws -> Data? {
-        guard let password = showSetupDialog(.password(button)) else { return nil }
-        try PasswordStore.save(password)
-        return password
+    func finishPasswordSetup(_ password: Data?,
+                             save: (Data) throws -> PasswordVerifier = PasswordStore.local.save) throws -> PasswordVerifier? {
+        guard let password else { return nil }
+        let saved = try save(password)
+        controls.recordPasswordStatus(.configured)
+        return saved
     }
 
     private func showSetupDialog(_ purpose: SetupDialog.Purpose) -> Data? {
@@ -547,10 +603,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if !CGPreflightListenEventAccess() {
             _ = CGRequestListenEventAccess()
         }
-        refreshPermissions()
+        refreshAccessStatus()
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(changePassword) {
+            item.title = controls.passwordStatus.menuTitle
+            return controls.passwordStatus != .checking
+        }
         guard item.action == #selector(checkUpdates) else { return true }
         let updates = controls.updates
         if updates.pending, let version = updates.latest {

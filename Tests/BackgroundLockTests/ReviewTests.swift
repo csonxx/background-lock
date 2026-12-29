@@ -7,9 +7,8 @@ import XCTest
 final class ReviewTests: XCTestCase {
     @MainActor
     func testHoldReturnDoesNotExposeRepeatsOrReleaseToBackground() async throws {
-        let lock = LocalInputLock(password: Data("123456".utf8),
-                                  policy: .init(allowOtherSoftware: false, codexPIDs: [101]),
-                                  trial: true) { _ in }
+        let lock = LocalInputLock(credential: .trial(Data("123456".utf8)),
+                                  policy: .init(allowOtherSoftware: false, codexPIDs: [101])) { _ in }
         func key(_ keyCode: Int = kVK_Return, up: Bool = false, pid: Int64 = 0, repeating: Bool = false) throws
             -> LocalInputLock.Decision {
             let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(keyCode), keyDown: !up))
@@ -32,7 +31,7 @@ final class ReviewTests: XCTestCase {
     }
 
     func testTooManyCharactersCannotBeAcceptedAsAnExactMatch() {
-        var code = UnlockCode(password: Data(repeating: 49, count: 18))
+        var code = UnlockCode(credential: .trial(Data(repeating: 49, count: 18)))
         _ = code.keyDown(Int64(kVK_Return), now: 0)
         for _ in 0..<19 { _ = code.keyDown(Int64(kVK_ANSI_1), now: 1) }
         XCTAssertNotEqual(code.keyDown(Int64(kVK_Return), now: 2), .unlocked)
@@ -94,8 +93,8 @@ final class ReviewTests: XCTestCase {
     @MainActor
     func testPendingReleaseExpiresOrCancelsOnInterruption() async throws {
         for cause in ["timeout", "secure", "sleep", "tap", "otherKey"] {
-            let input = LocalInputLock(password: Data("111111".utf8),
-                                       policy: .init(allowOtherSoftware: false), trial: false) { _ in }
+            let input = LocalInputLock(credential: .trial(Data("111111".utf8)),
+                                       policy: .init(allowOtherSoftware: false)) { _ in }
             func send(_ key: Int, type: CGEventType = .keyDown, time: Double = 1,
                       secure: Bool = false) throws -> LocalInputLock.Decision {
                 let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key),
@@ -133,7 +132,7 @@ final class ReviewTests: XCTestCase {
     }
 
     func testOverlongPasswordCanBeCorrectedAndStillCountsAsFailureWhenSubmitted() {
-        var code = UnlockCode(password: Data(repeating: 49, count: 18))
+        var code = UnlockCode(credential: .trial(Data(repeating: 49, count: 18)))
         _ = code.keyDown(Int64(kVK_Return), now: 0)
         for _ in 0..<20 { _ = code.keyDown(Int64(kVK_ANSI_1), now: 1) }
         XCTAssertEqual(code.feedback(now: 1), .tooLong)

@@ -148,9 +148,12 @@ struct EyeSettings: View {
                 number(tr("focus.idle"), Binding(get: { rules.idleGrace }, set: {
                     monitor.rules.idleSeconds = $0
                 }), 5...180, tr("rules.seconds"))
+                number(tr("rules.fasterIdle"), Binding(get: { rules.fasterAfter }, set: {
+                    monitor.rules.fasterIdleSeconds = $0
+                }), rules.fasterRange, tr("rules.seconds"))
                 number(tr("rules.fullIdle"), Binding(get: { rules.idleReset }, set: {
-                    monitor.rules.fullIdleMinutes = $0
-                }), rules.idleResetRange, tr("rules.minutes"))
+                    monitor.rules.fullIdleSeconds = $0
+                }), rules.idleResetRange, tr("rules.seconds"))
                 note(tr("rules.fatigue"))
                 note(tr("rules.smart"))
             } else {

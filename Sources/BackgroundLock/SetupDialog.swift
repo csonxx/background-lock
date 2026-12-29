@@ -4,11 +4,18 @@ import SwiftUI
 struct SetupDialog: View {
     enum Purpose {
         case password(String)
+        case changePassword
         case trial(String)
+
+        var changingPassword: Bool {
+            if case .changePassword = self { return true }
+            return false
+        }
 
         @MainActor var button: String {
             switch self {
             case .password(let title): return title
+            case .changePassword: return tr("pin.saveNew")
             case .trial: return tr("trial.go")
             }
         }
@@ -21,10 +28,14 @@ struct SetupDialog: View {
     @FocusState private var focus: Field?
     private enum Field { case password, confirmation }
 
+    private var confirmationPrompt: String {
+        tr(purpose.changingPassword ? "pin.repeatNew" : "pin.again")
+    }
+
     private var validation: String? {
         if case .trial = purpose { return nil }
         if !UnlockCode.isValid(Data(password.utf8)) { return tr("pin.length") }
-        if repeated.isEmpty { return tr("pin.again") }
+        if repeated.isEmpty { return confirmationPrompt }
         if !repeated.utf8.elementsEqual(password.utf8) { return tr("pin.mismatch") }
         return nil
     }
@@ -32,14 +43,15 @@ struct SetupDialog: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
             switch purpose {
-            case .password:
-                title("lock.fill", tr("pin.title"))
+            case .password, .changePassword:
+                let changing = purpose.changingPassword
+                title("lock.fill", tr(changing ? "pin.changeTitle" : "pin.title"))
                 Text(tr("pin.saved"))
                     .foregroundStyle(Veil.dim)
                     .fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 14) {
-                    passwordField(.password, title: tr("pin.type"), value: $password)
-                    passwordField(.confirmation, title: tr("pin.repeat"), value: $repeated)
+                    passwordField(.password, title: tr(changing ? "pin.new" : "pin.type"), value: $password)
+                    passwordField(.confirmation, title: tr(changing ? "pin.repeatNew" : "pin.repeat"), value: $repeated)
                 }
                 .onAppear { focus = .password }
                 ZStack(alignment: .leading) {
@@ -95,8 +107,8 @@ struct SetupDialog: View {
                     .frame(width: 18)
                     .foregroundStyle(isFocused ? Veil.accent : Veil.dim)
                     .accessibilityHidden(true)
-                SecureField(title, text: value, prompt: Text(tr(field == .password ? "pin.placeholder" : "pin.again"))
-                    .foregroundColor(Veil.dim))
+                let prompt = field == .password ? tr("pin.placeholder") : confirmationPrompt
+                SecureField(title, text: value, prompt: Text(prompt).foregroundColor(Veil.dim))
                     .labelsHidden()
                     .textFieldStyle(.plain)
                     .font(.system(size: 16))
@@ -128,7 +140,7 @@ struct SetupDialog: View {
         guard validation == nil else { return }
         switch purpose {
         case .trial(let code): finish(Data(code.utf8))
-        case .password: finish(Data(password.utf8))
+        case .password, .changePassword: finish(Data(password.utf8))
         }
     }
 

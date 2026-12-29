@@ -13,6 +13,11 @@
 "cover.black" = "Black clock";
 "cover.lake" = "Moonlit lake";
 "cover.style" = "Change cover style";
+"dim.title" = "Smart dimming";
+"dim.externalHint" = "Some external displays didn’t report brightness. These use a black cover only. A dock or cable can block DDC/CI.";
+"dim.delay" = "Dim after";
+"dim.range" = "Enter a whole number from 5 to 3600.";
+"dim.help" = "After 5–3600 seconds without a local key or click, the cover goes black and supported displays dim. Press a key or click once to wake the cover. Your Mac stays awake.";
 "cover.idle" = "Auto-cover";
 "cover.idleMenu" = "Cover after %ld min idle (this session)";
 "cover.session" = "Choose 1–1440 minutes. The delay is saved. Turn auto-cover on each time you open Moonveil.";
@@ -68,11 +73,22 @@
 
 "pin.name" = "Unlock Password";
 "pin.action" = "Set Password";
+"pin.legacy" = "Saved · Allow Keychain access once";
+"pin.configured" = "Saved";
+"pin.missing" = "Not set";
+"pin.checking" = "Checking…";
+"pin.unavailable" = "Password status unavailable";
+"pin.retry" = "Check Again";
+"pin.change" = "Change Password";
+"pin.changeTitle" = "Change Unlock Password";
+"pin.new" = "New Password";
+"pin.repeatNew" = "Confirm New Password";
+"pin.saveNew" = "Save New Password";
 "pin.menu" = "Set Unlock Password…";
 "pin.title" = "Set Unlock Password";
 "pin.type" = "Enter Password";
 "pin.repeat" = "Confirm Password";
-"pin.saved" = "Use 4–18 characters from the US keyboard, including letters, numbers, spaces and symbols. Your password is saved in this Mac’s Keychain.";
+"pin.saved" = "Use 4–18 characters from the US keyboard, including letters, numbers, spaces and symbols. This Mac saves only a salted password hash.";
 "pin.length" = "Use 4–18 characters from the US keyboard";
 "pin.again" = "Enter the password again";
 "pin.mismatch" = "Passwords don’t match";
@@ -89,6 +105,7 @@
 "unlock.begin" = "Press Return to unlock";
 "unlock.normal" = "Enter your app password";
 "unlock.trial" = "Enter the trial code";
+"unlock.verifying" = "Checking password…";
 "unlock.release" = "Release Return to unlock";
 "unlock.long" = "18 characters max. Press Delete to remove extras.";
 "unlock.retry" = "Incorrect entry. Try again.";
@@ -108,7 +125,8 @@
 "error.permissions" = "Check Accessibility and Input Monitoring in System Settings → Privacy & Security, then reopen the app.";
 "error.stopped" = "Input blocking stopped. The desktop is visible.";
 "error.recheck" = "Check input permissions before covering the displays again.";
-"error.keychain" = "Check access to your login keychain and try again. Error %ld.";
+"error.keychain" = "Couldn’t import your old password. Allow Keychain access once to keep it. Your password hasn’t changed. Error %ld.";
+"error.passwordStore" = "Check the permissions and available space in Application Support. Your password hasn’t changed. Error %ld.";
 
 "eye.title" = "Eye breaks";
 "eye.menu" = "Eye Breaks…";
@@ -174,8 +192,9 @@
 "rules.limit" = "Limit total use between breaks";
 "rules.limitAfter" = "Usage limit";
 "rules.limitHint" = "A reminder appears when the meter fills or you reach the limit. Short pauses keep your total. A full break resets it.";
-"rules.fullIdle" = "Fully recover after";
-"rules.fatigue" = "Both times start at your last input. Recovery starts slowly and speeds up until the timer resets.";
+"rules.fasterIdle" = "Speed up recovery after";
+"rules.fullIdle" = "Reset the timer after";
+"rules.fatigue" = "All three times start at the last activity. The estimate drops slowly at first, then faster. Only a full reset clears accumulated use.";
 "rules.activity" = "Timer mode";
 "rules.mode" = "Mode";
 "rules.pointer" = "Mouse, trackpad and scrolling";
@@ -183,7 +202,7 @@
 "rules.changes" = "Screen changes";
 "rules.noCapture" = "Check Screen Recording permission.";
 "rules.noSignals" = "Select at least one activity source to track time.";
-"rules.smart" = "Activity is checked every 5 seconds. Optional screen detection compares previews in memory every 15 seconds.";
+"rules.smart" = "Input is checked every second. Optional screen detection compares previews in memory every 15 seconds.";
 "rules.continuous" = "For reading or watching videos. Counts time while awake. Sleep, locking and covering the screen count as rest.";
 "rules.fixed" = "Work and breaks follow the clock, with no fatigue score. Reading counts even without input. Locking, sleeping or covering the screen pauses the timer. A pause as long as your break starts a new cycle.";
 "rules.cover" = "Breaks leave your keyboard and mouse active. Covering the screen hides reminders. Ending a break won’t remove the cover.";
@@ -277,6 +296,8 @@
 "focus.next" = "Next break";
 "focus.nextAt" = "Next break around %@";
 "focus.active" = "Tracking";
+"focus.slow" = "Slow recovery";
+"focus.faster" = "Faster recovery";
 "focus.idleNow" = "Recovering";
 "focus.pending" = "Waiting for activity";
 "focus.tracking" = "Tracking only";
@@ -294,7 +315,7 @@
 "focus.edit" = "Customize…";
 "focus.duration" = "Break %@";
 "focus.whileIdle" = "Tracking resumes with activity";
-"focus.recovering" = "Activity stopped. Time tracking is paused and your break will move later.";
+"focus.recovering" = "Timer resets after another %@ without activity.";
 "focus.hint" = "Based on activity. Time away counts as rest.";
 "focus.hourly" = "Hourly usage";
 "focus.previous" = "Previous day";
@@ -303,7 +324,7 @@
 "focus.plan25" = "25 min / 5 min";
 "focus.preview" = "Break preview";
 "focus.compliance" = "Completed %ld of %ld";
-"focus.percent" = "Fatigue %ld%%";
+"focus.percent" = "Fatigue %@%%";
 "app.duplicate" = "Moonveil or BackgroundLock is already running.";
 "app.quitPrior" = "Quit the running copy from the menu bar before opening this version.";
 "rules.next" = "Show next break time";

@@ -1,10 +1,88 @@
+import AppKit
 import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
+import Security
 import XCTest
 @testable import BackgroundLock
 
 final class UnlockCodeTests: XCTestCase {
+    func testOnlyItemNotFoundMeansPasswordIsMissing() {
+        XCTAssertEqual(PasswordStatus(result: errSecSuccess), .legacy)
+        XCTAssertEqual(PasswordStatus(result: errSecItemNotFound), .missing)
+        for error in [errSecInteractionNotAllowed, errSecAuthFailed, errSecNotAvailable, errSecUserCanceled] {
+            XCTAssertEqual(PasswordStatus(result: error), .unavailable)
+        }
+    }
+
+    @MainActor func testPasswordStatusFollowsSuccessfulSaveAndIgnoresStaleChecks() async throws {
+        let app = AppDelegate()
+        let state = app.controls
+        XCTAssertEqual(state.passwordStatus, .checking)
+        XCTAssertNil(state.passwordStatus.action)
+        await state.refreshPasswordStatus { .missing }.value
+        XCTAssertEqual(state.passwordStatus, .missing)
+        let value = Data("demo".utf8)
+        XCTAssertNil(try app.finishPasswordSetup(nil) { _ in XCTFail("Cancelled setup must not save"); throw CancellationError() })
+        XCTAssertThrowsError(try app.finishPasswordSetup(value) { _ in throw CocoaError(.fileWriteNoPermission) })
+        XCTAssertEqual(state.passwordStatus, .missing)
+        let pending = state.refreshPasswordStatus { .missing }
+        let saved = try app.finishPasswordSetup(value) { try PasswordVerifier(password: $0) }
+        XCTAssertTrue(try XCTUnwrap(saved).matches(value))
+        XCTAssertEqual(state.passwordStatus, .configured)
+        await pending.value
+        XCTAssertEqual(state.passwordStatus, .configured)
+        XCTAssertNil(try app.finishPasswordSetup(nil) { _ in XCTFail("Cancelled change must not save"); throw CancellationError() })
+        XCTAssertThrowsError(try app.finishPasswordSetup(value) { _ in throw CocoaError(.fileWriteNoPermission) })
+        XCTAssertEqual(state.passwordStatus, .configured)
+        await state.refreshPasswordStatus { .unavailable }.value
+        XCTAssertEqual(state.passwordStatus.action, tr("pin.retry"))
+        await state.refreshPasswordStatus { .configured }.value
+        XCTAssertEqual(state.passwordStatus.action, tr("pin.change"))
+        await state.refreshPasswordStatus { .missing }.value
+        XCTAssertEqual(state.passwordStatus.action, tr("pin.action"))
+    }
+
+    @MainActor func testPasswordMenuAndDialogTrackStateInEveryLanguage() async throws {
+        _ = NSApplication.shared
+        let localization = Localization.shared
+        let previous = localization.choice
+        defer { localization.select(previous, defaults: nil) }
+        let app = AppDelegate()
+        let state = app.controls
+        for language in LanguageChoice.supported {
+            localization.select(language, defaults: nil)
+            state.recordPasswordStatus(.missing)
+            let menu = app.makeMenu(isLocked: false)
+            let item = try XCTUnwrap(menu.item(withTitle: tr("pin.menu")))
+            XCTAssertEqual(state.passwordStatus.action, tr("pin.action"))
+            state.recordPasswordStatus(.legacy)
+            XCTAssertEqual(state.passwordStatus.action, tr("pin.change"))
+            XCTAssertTrue(app.validateMenuItem(item))
+            XCTAssertEqual(item.title, tr("pin.changeTitle") + "…")
+            XCTAssertNotEqual(state.passwordStatus.label, PasswordStatus.configured.label)
+            state.recordPasswordStatus(.configured)
+            XCTAssertTrue(app.validateMenuItem(item))
+            XCTAssertEqual(item.title, tr("pin.changeTitle") + "…")
+            XCTAssertNotEqual(item.title, tr("pin.menu"))
+            XCTAssertEqual(state.passwordStatus.action, tr("pin.change"))
+            XCTAssertNotEqual(state.passwordStatus.label, PasswordStatus.missing.label)
+            XCTAssertEqual(SetupDialog.Purpose.changePassword.button, tr("pin.saveNew"))
+            XCTAssertFalse(SetupDialog.Purpose.password(tr("pin.cover")).changingPassword)
+            XCTAssertFalse(SetupDialog.Purpose.trial("123456").changingPassword)
+            if language == .chinese {
+                XCTAssertEqual(state.passwordStatus.label, "已设置")
+                XCTAssertEqual(state.passwordStatus.action, "修改密码")
+                XCTAssertEqual(item.title, "修改解锁密码…")
+            }
+            state.recordPasswordStatus(.unavailable)
+            XCTAssertTrue(app.validateMenuItem(item))
+            XCTAssertTrue(item.title.contains(tr("pin.retry")))
+            state.recordPasswordStatus(.checking)
+            XCTAssertFalse(app.validateMenuItem(item))
+        }
+    }
+
     func testEmergencyExitRequiresEightUninterruptedSeconds() {
         var hold = RescueSwitch.Hold()
         let chord: CGEventFlags = [.maskControl, .maskAlternate, .maskShift, .maskCommand]
@@ -142,7 +220,7 @@ final class UnlockCodeTests: XCTestCase {
     }
 
     func testEntryRequiresReturnAndResetsOnInterruption() {
-        var code = UnlockCode(password: Data("123456".utf8))
+        var code = UnlockCode(credential: .trial(Data("123456".utf8)))
         XCTAssertNil(code.keyDown(Int64(kVK_ANSI_1), now: 0))
         XCTAssertEqual(code.keyDown(Int64(kVK_Return), now: 1), .typing(0))
         XCTAssertEqual(code.keyDown(Int64(kVK_ANSI_1), now: 2), .typing(1))
@@ -157,7 +235,7 @@ final class UnlockCodeTests: XCTestCase {
     }
 
     func testDeleteAndSubmitPasswordWithBothKeyboards() {
-        var code = UnlockCode(password: Data("123456".utf8))
+        var code = UnlockCode(credential: .trial(Data("123456".utf8)))
         XCTAssertEqual(code.keyDown(Int64(kVK_Return), now: 0), .typing(0))
         for key in [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_7] {
             _ = code.keyDown(Int64(key), now: 1)
@@ -168,7 +246,7 @@ final class UnlockCodeTests: XCTestCase {
     }
 
     func testPasswordAttemptsAreThrottled() {
-        var code = UnlockCode(password: Data("123456".utf8))
+        var code = UnlockCode(credential: .trial(Data("123456".utf8)))
         XCTAssertEqual(code.keyDown(Int64(kVK_Return), now: 0), .typing(0))
         for attempt in 1...5 {
             _ = code.keyDown(Int64(kVK_ANSI_0), now: 1)
@@ -207,7 +285,7 @@ final class UnlockCodeTests: XCTestCase {
     }
 
     func testCaseAndShiftedSymbolsAreSignificant() {
-        var code = UnlockCode(password: Data("A@a!".utf8))
+        var code = UnlockCode(credential: .trial(Data("A@a!".utf8)))
         for flags: CGEventFlags in [[], .maskShift, .maskAlphaShift] {
             _ = code.keyDown(Int64(kVK_Return), now: 0)
             _ = code.keyDown(Int64(kVK_ANSI_A), flags: flags, now: 1)

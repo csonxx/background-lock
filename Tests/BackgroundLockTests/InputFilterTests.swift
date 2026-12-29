@@ -11,7 +11,9 @@ final class InputFilterTests: XCTestCase {
 
     private func makeInput(trial: Bool = true, compatible: Bool = false) -> LocalInputLock {
         let policy = LocalInputLock.InputPolicy(allowOtherSoftware: compatible, codexPIDs: [codex])
-        return LocalInputLock(password: Data("123456".utf8), policy: policy, trial: trial) { _ in }
+        let code = Data("123456".utf8)
+        let credential: UnlockCredential = trial ? .trial(code) : .saved(try! PasswordVerifier(password: code))
+        return LocalInputLock(credential: credential, policy: policy) { _ in }
     }
 
     private func keyboard(_ key: Int, from pid: Int64 = 0) throws -> CGEvent {
@@ -45,7 +47,7 @@ final class InputFilterTests: XCTestCase {
 
     func testMixedPasswordFromPhysicalKeysOnly() async throws {
         let policy = LocalInputLock.InputPolicy(allowOtherSoftware: false, codexPIDs: [codex])
-        let input = LocalInputLock(password: Data("aZ-9_+@1!bcDeFgH2*".utf8), policy: policy, trial: false) { _ in }
+        let input = LocalInputLock(credential: .trial(Data("aZ-9_+@1!bcDeFgH2*".utf8)), policy: policy) { _ in }
         let enter = try keyboard(kVK_Return)
         XCTAssertEqual(input.filter(.keyDown, enter, secureInput: false), .update(.typing(0)))
         let keys: [(Int, CGEventFlags)] = [
@@ -63,6 +65,68 @@ final class InputFilterTests: XCTestCase {
         }
         XCTAssertEqual(input.filter(.keyDown, enter, secureInput: false), .update(.releasing))
         XCTAssertEqual(input.filter(.keyUp, enter, secureInput: false), .update(.unlocked))
+    }
+
+    private func submit(_ input: LocalInputLock, digit: Int) throws {
+        let enter = try keyboard(kVK_Return)
+        if input.feedback(secureInput: false) == .idle {
+            XCTAssertEqual(input.filter(.keyDown, enter, secureInput: false), .update(.typing(0)))
+        }
+        for n in 1...4 {
+            XCTAssertEqual(input.filter(.keyDown, try keyboard(digit), secureInput: false), .update(.typing(n)))
+        }
+        XCTAssertEqual(input.filter(.keyDown, enter, secureInput: false), .update(.releasing))
+        XCTAssertEqual(input.filter(.keyUp, try keyboard(kVK_ANSI_KeypadEnter), secureInput: false), .block)
+        XCTAssertEqual(input.filter(.keyUp, enter, secureInput: false), .update(.verifying))
+        XCTAssertEqual(input.filter(.keyDown, enter, secureInput: false), .block)
+        XCTAssertEqual(input.filter(.keyDown, try keyboard(kVK_ANSI_0, from: codex), secureInput: false), .pass)
+    }
+
+    func testSavedPasswordVerifiesOnReleaseAndThrottlesFailures() async throws {
+        let verifier = try PasswordVerifier(password: Data("1111".utf8))
+        for success in [true, false] {
+            var results: [UnlockCode.Feedback] = []
+            let input = LocalInputLock(credential: .saved(verifier),
+                                       policy: .init(allowOtherSoftware: false, codexPIDs: [codex])) {
+                results.append($0)
+            }
+            for n in 1...(success ? 2 : 5) {
+                let correct = success && n == 2
+                try submit(input, digit: correct ? kVK_ANSI_1 : kVK_ANSI_2)
+                XCTAssertEqual(input.feedback(secureInput: false), .verifying)
+                let deadline = ContinuousClock.now + .seconds(5)
+                while results.count < n && ContinuousClock.now < deadline {
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                XCTAssertEqual(results.count, n)
+                XCTAssertEqual(results.last, correct ? .unlocked : n == 5 ? .wait(30) : .incorrect)
+            }
+            if !success {
+                guard case .wait = input.feedback(secureInput: false) else {
+                    return XCTFail("Five incorrect attempts must start a cooldown")
+                }
+            }
+        }
+    }
+
+    func testInterruptedVerificationCannotUnlock() async throws {
+        let verifier = try PasswordVerifier(password: Data("1111".utf8))
+        for cause in ["secure", "sleep", "tap", "stop"] {
+            let input = LocalInputLock(credential: .saved(verifier),
+                                       policy: .init(allowOtherSoftware: false, codexPIDs: [codex])) { _ in
+                XCTFail("Late verification callback after \(cause)")
+            }
+            try submit(input, digit: kVK_ANSI_1)
+            await Task.yield()
+            switch cause {
+            case "secure": _ = input.feedback(secureInput: true)
+            case "sleep": input.interruptEntry()
+            case "tap": _ = input.filter(.tapDisabledByTimeout, try keyboard(kVK_Return), secureInput: false)
+            default: input.stop()
+            }
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertEqual(input.feedback(secureInput: false), .idle)
+        }
     }
 
     func testPartialOrListenOnlyTapDoesNotQualifyForCover() async {

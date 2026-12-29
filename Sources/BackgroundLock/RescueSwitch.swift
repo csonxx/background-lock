@@ -4,6 +4,20 @@ import Darwin
 import Foundation
 
 struct CoverSettings: Codable, Equatable, Sendable {
+    struct Dimming: Codable, Equatable, Sendable {
+        static let secondsRange = 5...3600
+        var enabled = false
+        var seconds = 30
+        var interval: TimeInterval? { enabled ? TimeInterval(seconds) : nil }
+    }
+
+    // Optional on disk so upgrading preserves existing idle and emergency settings.
+    private var smartDim: Dimming?
+    var dimming: Dimming {
+        get { smartDim ?? Dimming() }
+        set { smartDim = newValue }
+    }
+
     static let minuteRange = 1...1440
     static let holdRange = 3...30
     static let modifiers: [(flag: CGEventFlags, symbol: String)] = [
@@ -34,7 +48,8 @@ struct CoverSettings: Codable, Equatable, Sendable {
     }
 
     var isValid: Bool {
-        guard Self.minuteRange.contains(idleMinutes), Self.holdRange.contains(holdSeconds),
+        guard Dimming.secondsRange.contains(dimming.seconds),
+              Self.minuteRange.contains(idleMinutes), Self.holdRange.contains(holdSeconds),
               flags.isSubset(of: Self.modifierMask), !flags.isEmpty else { return false }
         if let key { return Self.keys.contains { $0.code == key } }
         return modifierBits.nonzeroBitCount >= 2

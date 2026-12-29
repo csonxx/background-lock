@@ -154,6 +154,7 @@ final class EyeMonitor: NSObject {
              previous.restSeconds != rules.restSeconds || previous.pointer != rules.pointer ||
              previous.keyboard != rules.keyboard || previous.screenChanges != rules.screenChanges ||
              previous.idleGrace != rules.idleGrace || previous.idleReset != rules.idleReset ||
+             previous.fasterAfter != rules.fasterAfter ||
              previous.usesLimit != rules.usesLimit || previous.maximumMinutes != rules.maximumMinutes) {
             tick(force: true, notify: false, previous: previous)
             engine.syncMode(rules)
@@ -223,7 +224,7 @@ final class EyeMonitor: NSObject {
             if visualUnavailable != signals.unavailable { visualUnavailable = signals.unavailable }
         }
         let pauseEnded = engine.clock.pauseUntil.map { date >= $0 } ?? false
-        let sample = engine.clock.date.addingTimeInterval(session == nil ? 5 : 60)
+        let sample = engine.clock.date.addingTimeInterval(rules.fixed ? (session == nil ? 5 : 60) : 1)
         let due = engine.nextReminder(rules) ?? .distantFuture
         let next = min(session?.end ?? .distantFuture, sample, due > engine.clock.date ? due : .distantFuture)
         guard force || date >= next || pauseEnded || interval < 0 ||
@@ -231,7 +232,7 @@ final class EyeMonitor: NSObject {
 
         if interval < 0 && session == nil { return }
         let workInterval = min(interval, date.timeIntervalSince(session?.end ?? engine.clock.date))
-        let idle = !rules.fixed && away.isEmpty && workInterval > 0
+        let idle = rules.mode == .smart && away.isEmpty && workInterval > 0
             ? activity.idleRange(at: date, interval: workInterval,
                                  input: EyeSignals.read(visualChange: signals.consume()), rules: rules) : nil
         let active = away.isEmpty && workInterval > 0 && idle?.upperBound != date

@@ -1,7 +1,16 @@
 import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
-import Security
+
+enum UnlockCredential: Sendable {
+    case trial(Data)
+    case saved(PasswordVerifier)
+
+    var isTrial: Bool {
+        if case .trial = self { return true }
+        return false
+    }
+}
 
 struct UnlockCode {
     enum Feedback: Equatable {
@@ -9,6 +18,7 @@ struct UnlockCode {
         case typing(Int)
         case tooLong
         case releasing
+        case verifying
         case incorrect
         case wait(Int)
         case unlocked
@@ -50,7 +60,8 @@ struct UnlockCode {
         return flags.contains(.maskShift) != caps ? pair.shifted : pair.plain
     }
 
-    private let password: Data
+    let credential: UnlockCredential
+    private(set) var submitted: Data?
     private var entered = Data()
     private var excessCharacters = 0
     private var failures = 0
@@ -58,8 +69,8 @@ struct UnlockCode {
     private var entryDeadline: TimeInterval?
     private var incorrect = false
 
-    init(password: Data) {
-        self.password = password
+    init(credential: UnlockCredential) {
+        self.credential = credential
     }
 
     static func isValid(_ password: Data) -> Bool {
@@ -67,6 +78,7 @@ struct UnlockCode {
     }
 
     mutating func cancelEntry() {
+        submitted = nil
         entered.removeAll()
         excessCharacters = 0
         incorrect = false
@@ -101,19 +113,17 @@ struct UnlockCode {
             else if !entered.isEmpty { entered.removeLast() }
         case Int64(kVK_Return), Int64(kVK_ANSI_KeypadEnter):
             guard !entered.isEmpty else { return nil }
-            let matches = excessCharacters == 0 && entered == password
+            let candidate = entered
+            let valid = excessCharacters == 0 && Self.isValid(candidate)
             cancelEntry()
-            if matches { return .unlocked }
-
-            failures += 1
-            if failures == 5 {
-                failures = 0
-                retryAt = now + 30
-                return .wait(30)
+            guard valid else { return rejected(now: now) }
+            switch credential {
+            case .trial(let code):
+                return candidate == code ? .unlocked : rejected(now: now)
+            case .saved:
+                submitted = candidate
+                return .releasing
             }
-            incorrect = true
-            entryDeadline = now + 15
-            return .incorrect
         default:
             guard let character = Self.character(for: key, flags: flags) else { return nil }
             if entered.count < Self.length.upperBound {
@@ -126,44 +136,16 @@ struct UnlockCode {
         entryDeadline = now + 15
         return excessCharacters == 0 ? .typing(entered.count) : .tooLong
     }
-}
 
-@MainActor
-enum PasswordStore {
-    private static let query: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "local.backgroundlock",
-        kSecAttrAccount as String: "unlock-code"
-    ]
-
-    static func load() throws -> Data? {
-        var attributes = query
-        attributes[kSecReturnData as String] = true
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(attributes as CFDictionary, &item)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess else { throw error(status) }
-        guard let password = item as? Data, UnlockCode.isValid(password) else {
-            throw error(errSecDecode)
+    mutating func rejected(now: TimeInterval) -> Feedback {
+        failures += 1
+        if failures == 5 {
+            failures = 0
+            retryAt = now + 30
+            return .wait(30)
         }
-        return password
-    }
-
-    static func save(_ password: Data) throws {
-        guard UnlockCode.isValid(password) else { throw error(errSecParam) }
-        let value = [kSecValueData as String: password]
-        let status = SecItemUpdate(query as CFDictionary, value as CFDictionary)
-        if status == errSecItemNotFound {
-            var attributes = query
-            attributes[kSecValueData as String] = password
-            let addStatus = SecItemAdd(attributes as CFDictionary, nil)
-            guard addStatus == errSecSuccess else { throw error(addStatus) }
-        } else if status != errSecSuccess {
-            throw error(status)
-        }
-    }
-
-    private static func error(_ status: OSStatus) -> NSError {
-        NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        incorrect = true
+        entryDeadline = now + 15
+        return .incorrect
     }
 }

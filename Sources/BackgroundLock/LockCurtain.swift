@@ -23,6 +23,8 @@ struct CurtainPrompt: Equatable {
             message = tr("unlock.begin")
         case .typing:
             message = trialSeconds == nil ? tr("unlock.normal") : tr("unlock.trial")
+        case .verifying:
+            message = tr("unlock.verifying")
         case .releasing:
             message = tr("unlock.release")
         case .tooLong:
@@ -42,7 +44,7 @@ struct CurtainPrompt: Equatable {
         case .idle, .unlocked:
             showsEntry = false
             hint = tr(trialSeconds == nil ? "unlock.ready" : "unlock.readyTrial")
-        case .wait, .releasing:
+        case .wait, .releasing, .verifying:
             showsEntry = false
             hint = nil
         }
@@ -178,7 +180,11 @@ final class LockCurtain {
         panel.orderOut(nil)
     }
 
-    func refresh(feedback: UnlockCode.Feedback, secureInput: Bool, trialSeconds: Int?) {
+    func refresh(feedback: UnlockCode.Feedback, secureInput: Bool, trialSeconds: Int?, dimmed: Bool = false) {
+        // The opaque panel stays in place. Hiding only its content leaves a
+        // fully black surface without activating a window or changing focus.
+        content.isHidden = dimmed
+        guard !dimmed else { return }
         let now = Date()
         let prompt = CurtainPrompt(feedback: feedback, secureInput: secureInput, trialSeconds: trialSeconds)
         let old = content.rootView

@@ -20,10 +20,20 @@ struct EyeRules: Codable, Equatable {
     // nil is the default for settings written before the idle threshold was adjustable.
     var idleSeconds: Int?
     var idleGrace: Int { min(180, max(5, idleSeconds ?? 60)) }
-    var fullIdleMinutes: Int?
-    var idleResetRange: ClosedRange<Int> { (idleGrace / 60 + 1)...60 }
-    var idleReset: Int { min(60, max(idleResetRange.lowerBound, fullIdleMinutes ?? 5)) }
-    var recoverySeconds: Int { idleReset * 60 - idleGrace }
+    var fullIdleMinutes: Int? // Older saved plans use whole minutes.
+    var fullIdleSeconds: Int?
+    var fasterIdleSeconds: Int?
+    var idleResetRange: ClosedRange<Int> { (idleGrace + 2)...3600 }
+    var idleReset: Int {
+        let legacy = fullIdleMinutes.map { min(60, max(idleGrace / 60 + 1, $0)) * 60 }
+        return min(3600, max(idleResetRange.lowerBound, fullIdleSeconds ?? legacy ?? 600))
+    }
+    var recoverySeconds: Int { idleReset - idleGrace }
+    var fasterRange: ClosedRange<Int> { (idleGrace + 1)...(idleReset - 1) }
+    var fasterAfter: Int {
+        let preferred = fasterIdleSeconds ?? min(300, idleGrace + recoverySeconds / 2)
+        return min(fasterRange.upperBound, max(fasterRange.lowerBound, preferred))
+    }
 
     // Missing fields in pre-0.8.2 preferences must not invalidate the other settings.
     var limitEnabled: Bool?
@@ -169,13 +179,21 @@ struct EyeBreak: Equatable, Identifiable {
 struct EyeRecovery: Codable {
     let initial: Double
     let duration: Int
-    let curved: Bool
+    // nil denotes a timed break or absence. Old checkpoints lack the new anchor.
+    let slowSeconds: Int?
     var elapsed = 0
 
     func value(after seconds: Int) -> Double {
-        let t = min(1, (Double(elapsed) + Double(seconds)) / Double(duration))
-        // A deliberate break or a locked screen starts recovering immediately.
-        return curved ? initial * (1 - t * t) : max(0, initial - t)
+        let time = min(duration, elapsed + seconds)
+        guard let slowSeconds else {
+            let remaining = Double(duration - time) / Double(duration)
+            return initial * remaining * remaining
+        }
+        // Quiet input can mean reading. Credit just 1/3600 of the starting
+        // load per second, then spread what remains over the second phase.
+        let slow = min(time, slowSeconds)
+        let residual = initial * (1 - Double(slow) / 3600)
+        return residual * Double(duration - time) / Double(duration - slow)
     }
 }
 
@@ -238,7 +256,8 @@ struct EyeEngine {
         guard rules.fixed == (saved.fixedRestSeconds != nil) else { return }
         clock.fatigue = rules.fixed ? 0 : max(0, min(1, saved.fatigue))
         clock.usedSinceRest = min(Int.max / 2, max(0, saved.usedSinceRest ?? 0))
-        if !rules.fixed, let recovery = saved.recovery, (1...3600).contains(recovery.duration),
+        if rules.mode == .smart, let recovery = saved.recovery,
+           recovery.duration == rules.recoverySeconds, recovery.slowSeconds == rules.fasterAfter - rules.idleGrace,
            (0..<recovery.duration).contains(recovery.elapsed), (0...1).contains(recovery.initial) {
             clock.recovery = recovery
         }
@@ -248,8 +267,9 @@ struct EyeEngine {
         if rules.fixed {
             clock.fixedRestSeconds = min(3600, max(0, saved.fixedRestSeconds ?? 0))
             fixedAbsence(seconds: gap, rules: rules)
-        } else if gap > 0 {
-            recover(seconds: gap, idle: false, rules: rules)
+        } else if gap >= rules.idleReset {
+            // A brief restart is unobserved time, not a confirmed break.
+            resetAfterRest()
         }
         clock.warned = saved.warned && remaining(rules) <= 60
     }
@@ -320,7 +340,6 @@ struct EyeEngine {
             if session.automatic { resetAfterRest() }
             return
         }
-        // A manual rest can finish recovery before its countdown ends.
         clock.repeatAfter = clock.fatigue == 0 && !reachedLimit(rules)
             ? nil : clock.date.addingTimeInterval(Double(rules.repeatMinutes * 60))
     }
@@ -432,8 +451,12 @@ struct EyeEngine {
 
     @discardableResult
     private mutating func recover(seconds: Int, idle: Bool, rules: EyeRules) -> EyeRecovery {
-        let start = clock.recovery ?? EyeRecovery(initial: clock.fatigue,
-            duration: idle ? rules.recoverySeconds : (currentBreak?.duration ?? rules.restSeconds), curved: idle)
+        let duration = idle ? rules.recoverySeconds : (currentBreak?.duration ?? rules.restSeconds)
+        let slow = idle ? rules.fasterAfter - rules.idleGrace : nil
+        var start = EyeRecovery(initial: clock.fatigue, duration: duration, slowSeconds: slow)
+        if let previous = clock.recovery, previous.duration == duration, previous.slowSeconds == slow {
+            start = previous
+        }
         if start.elapsed + seconds >= start.duration {
             resetAfterRest()
         } else {

@@ -56,7 +56,7 @@ final class InterfaceTests: XCTestCase {
                 XCTAssertNil(prompt(.tooLong).hint)
                 XCTAssertTrue(prompt(.incorrect).showsEntry)
                 XCTAssertEqual(prompt(.incorrect).message, tr(trial == nil ? "unlock.retry" : "unlock.retryTrial"))
-                for state in [UnlockCode.Feedback.wait(30), .releasing] {
+                for state in [UnlockCode.Feedback.wait(30), .releasing, .verifying] {
                     XCTAssertFalse(prompt(state).showsEntry)
                     XCTAssertNil(prompt(state).hint)
                 }
@@ -89,8 +89,13 @@ final class InterfaceTests: XCTestCase {
         let artwork = testArtwork()
         XCTAssertNotNil(artwork.landscape)
         let state = ControlState()
-        let window = ControlPanel(state: state, artwork: artwork) { _ in
-            XCTFail("A navigation click reached a cover control")
+        var passwordClicks = [PasswordStatus]()
+        let window = ControlPanel(state: state, artwork: artwork) { action in
+            switch action {
+            case .password: passwordClicks.append(state.passwordStatus)
+            case .settings(let settings): state.settings = settings
+            default: XCTFail("Unexpected cover action")
+            }
         }.makeWindow()
         let content = try XCTUnwrap(window.contentView)
 
@@ -115,6 +120,25 @@ final class InterfaceTests: XCTestCase {
             XCTAssertFalse(window.isVisible)
         }
 
+        // The new toggle has its own hit target between auto-cover and compatibility.
+        XCTAssertFalse(state.settings.dimming.enabled)
+        try await click(533, x: 979)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(state.settings.dimming.enabled)
+        try await click(533, x: 979)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertFalse(state.settings.dimming.enabled)
+        XCTAssertFalse(state.idle)
+        XCTAssertFalse(state.compatibility)
+
+        // Exercise the same row before and after setup without presenting a real dialog.
+        for status in [PasswordStatus.missing, .configured, .unavailable] {
+            state.recordPasswordStatus(status)
+            try await click(447, x: 550)
+        }
+        XCTAssertEqual(passwordClicks, [.missing, .configured, .unavailable])
+        passwordClicks.removeAll()
+        state.recordPasswordStatus(.configured)
         for language in LanguageChoice.supported {
             Localization.shared.select(language, defaults: nil)
             // Fixed sidebar row centers. Use the same hit targets in all languages.
@@ -141,6 +165,7 @@ final class InterfaceTests: XCTestCase {
                 }
             }
         }
+        XCTAssertTrue(passwordClicks.isEmpty, "A navigation click reached a password control")
     }
 
     @MainActor private func testArtwork() -> Artwork {
@@ -169,6 +194,7 @@ final class InterfaceTests: XCTestCase {
         XCTAssertNotNil(artwork.portrait)
         XCTAssertNotNil(artwork.landscape)
         let state = ControlState()
+        state.recordPasswordStatus(.missing)
         let panel = ControlPanel(state: state, artwork: artwork) { _ in XCTFail("Unexpected control action") }
         let window = panel.makeWindow()
         let content = try XCTUnwrap(window.contentView)
@@ -215,15 +241,15 @@ final class InterfaceTests: XCTestCase {
             settings.holdSeconds = 6
             settings.idleMinutes = 12
         }
-        for kind in [CoverSettingsEditor.Kind.rescue, .idle] {
-            let editor = CoverSettingsEditor(kind: kind, settings: settings) { _ in
+        for kind in [CoverSettingsEditor.Kind.rescue, .idle, .dim] {
+            let editor = CoverSettingsEditor(kind: kind, settings: settings, showExternalHint: kind == .dim) { _ in
                 XCTFail("Preview must not save settings")
             }
             let host = NSHostingView(rootView: editor.background(Veil.background))
             let panel = NSPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
                                 styleMask: [.borderless], backing: .buffered, defer: false)
             panel.contentView = host
-            try capture(kind == .rescue ? "RescueSettings" : "IdleSettings", content: host)
+            try capture(kind == .rescue ? "RescueSettings" : kind == .dim ? "DimSettings" : "IdleSettings", content: host)
             XCTAssertFalse(panel.isVisible)
         }
         // Switch languages while the original hosting view is still attached.
@@ -238,6 +264,18 @@ final class InterfaceTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(250))
             try capture("SwitchedToChinese", content: content)
         }
+        state.settings.dimming.enabled = true
+        state.recordPasswordStatus(.configured)
+        try await Task.sleep(for: .milliseconds(150))
+        try capture("PasswordSet", content: content)
+        try await resized(compact, "CompactPasswordSet", content)
+        state.recordPasswordStatus(.legacy)
+        try await Task.sleep(for: .milliseconds(100))
+        try capture("PasswordMigration", content: content)
+        state.recordPasswordStatus(.unavailable)
+        try await Task.sleep(for: .milliseconds(150))
+        try capture("PasswordUnavailable", content: content)
+        state.recordPasswordStatus(.configured)
         state.accessibility = true
         state.monitoring = true
         state.compatibility = true
@@ -334,7 +372,8 @@ final class InterfaceTests: XCTestCase {
         }
 
         let dialogs: [(String, SetupDialog.Purpose)] = [
-            ("Password", .password(tr("pin.cover"))), ("TrialCode", .trial("123456"))
+            ("Password", .password(tr("pin.cover"))), ("ChangePassword", .changePassword),
+            ("TrialCode", .trial("123456"))
         ]
         for (name, purpose) in dialogs {
             let dialog = SetupDialog(purpose: purpose) { _ in XCTFail("Unexpected modal action") }.makePanel()

@@ -98,10 +98,12 @@ private struct EyeToday: View {
         let seconds = session?.remaining(now) ?? due.map { max(0, Int(ceil($0.timeIntervalSince(reference)))) }
         let caption = !rules.enabled ? "rules.work" :
             session != nil ? "eye.resting" : seconds == nil ? (rules.fixed ? "history.usage" : "eye.fatigue") : "focus.next"
+        let load = idleRecovery == nil ? String(engine.percent) :
+            String(format: "%.1f", locale: Localization.shared.locale, engine.clock.fatigue * 100)
         let value = !rules.enabled ? EyeTime.countdown(rules.workSeconds) :
-            seconds.map(EyeTime.countdown) ?? (rules.fixed ? EyeTime.short(engine.day.usage) : "\(engine.percent)%")
+            seconds.map(EyeTime.countdown) ?? (rules.fixed ? EyeTime.short(engine.day.usage) : "\(load)%")
         let detail = !rules.enabled || session != nil || rules.fixed ? tr("focus.duration", EyeRules.duration(session?.duration ?? rules.restSeconds)) :
-            due == nil ? tr("focus.tracking") : tr("focus.percent", engine.percent)
+            due == nil ? tr("focus.tracking") : tr("focus.percent", load)
         let atLimit = !rules.fixed && engine.percent == 100 && session == nil
         let colors = atLimit ? [Veil.gold, Veil.gold] : [Veil.accent, Veil.lilac, Veil.accent]
         return ZStack {
@@ -140,6 +142,12 @@ private struct EyeToday: View {
         }.frame(width: 220, height: 220)
     }
 
+    private var idleRecovery: EyeRecovery? {
+        guard rules.mode == .smart, engine.accumulatedSeconds > 0,
+              let recovery = engine.clock.recovery, recovery.slowSeconds != nil else { return nil }
+        return recovery
+    }
+
     private var status: String {
         if !rules.enabled { return tr("eye.off") }
         if engine.currentBreak != nil { return tr("eye.resting") }
@@ -147,6 +155,9 @@ private struct EyeToday: View {
         if engine.clock.pauseUntil != nil { return tr("focus.paused") }
         if engine.clock.snoozedUntil != nil { return tr("focus.delayed") }
         if rules.mode != .smart || monitor.working { return tr("focus.active") }
+        if let recovery = idleRecovery, let slow = recovery.slowSeconds {
+            return tr(recovery.elapsed < slow ? "focus.slow" : "focus.faster")
+        }
         return tr(engine.accumulatedSeconds == 0 && engine.percent == 0 ? "focus.pending" : "focus.idleNow")
     }
 
@@ -162,9 +173,10 @@ private struct EyeToday: View {
             return tr("rules.noSignals")
         }
         if let delay = engine.clock.snoozedUntil { return tr("focus.nextAt", MoonlightClock.digits(for: delay)) }
-        if !monitor.working && rules.mode == .smart {
-            return tr(engine.accumulatedSeconds > 0 ? "focus.recovering" : "focus.whileIdle")
+        if let recovery = idleRecovery {
+            return tr("focus.recovering", EyeTime.countdown(recovery.duration - recovery.elapsed))
         }
+        if !monitor.working && rules.mode == .smart { return tr("focus.whileIdle") }
         guard let due = engine.nextReminder(rules) else { return tr("focus.hint") }
         return tr(rules.fixed ? "focus.nextAt" : "focus.since", MoonlightClock.digits(for: due))
     }

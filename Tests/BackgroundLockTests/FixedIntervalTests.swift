@@ -38,7 +38,7 @@ final class FixedIntervalTests: XCTestCase {
                 }
             }
             XCTAssertEqual(engine.day.usage, mode == .smart ? 49 * 60 : 51 * 60)
-            XCTAssertEqual(engine.nextReminder(plan), date.addingTimeInterval(mode == .smart ? 4455 : 3600))
+            XCTAssertEqual(engine.nextReminder(plan), date.addingTimeInterval(mode == .smart ? 3818 : 3600))
         }
     }
 

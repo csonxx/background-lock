@@ -13,6 +13,11 @@
 "cover.black" = "純黑時鐘";
 "cover.lake" = "月夜山湖";
 "cover.style" = "切換遮罩樣式";
+"dim.title" = "智慧熄屏";
+"dim.externalHint" = "部分外接螢幕讀不到亮度，只會顯示黑色遮罩。擴充座或轉接線可能無法傳送 DDC/CI 指令。";
+"dim.delay" = "遮屏後等待";
+"dim.range" = "請輸入 5 到 3600 之間的整數。";
+"dim.help" = "可設 5 到 3600 秒。遮屏後沒有按鍵或點擊時，畫面變黑，支援調光的螢幕會降低亮度。按鍵或點擊一次即可喚醒畫面，電腦保持清醒。";
 "cover.idle" = "閒置遮幕";
 "cover.idleMenu" = "閒置 %ld 分鐘後遮住螢幕（本次執行）";
 "cover.session" = "可設為 1 到 1440 分鐘。月幕會記住時間，每次重新開啟時需手動啟用閒置遮幕。";
@@ -68,11 +73,22 @@
 
 "pin.name" = "解鎖密碼";
 "pin.action" = "設定密碼";
+"pin.legacy" = "已設定 · 首次遮屏可能需授權鑰匙圈";
+"pin.configured" = "已設定";
+"pin.missing" = "尚未設定";
+"pin.checking" = "檢查中…";
+"pin.unavailable" = "無法確認密碼狀態";
+"pin.retry" = "重新檢查";
+"pin.change" = "更改密碼";
+"pin.changeTitle" = "更改解鎖密碼";
+"pin.new" = "新密碼";
+"pin.repeatNew" = "確認新密碼";
+"pin.saveNew" = "儲存新密碼";
 "pin.menu" = "設定解鎖密碼…";
 "pin.title" = "設定解鎖密碼";
 "pin.type" = "輸入密碼";
 "pin.repeat" = "再次輸入密碼";
-"pin.saved" = "使用 4 到 18 個字元，可包含英文大小寫、數字、空格和半形符號。解鎖時採用美式鍵盤配置。密碼會存入本機鑰匙圈。";
+"pin.saved" = "4 到 18 個字元，可用英文字母、數字、空格和半形符號。解鎖時使用美式鍵盤配置。本機只儲存密碼驗證值。";
 "pin.length" = "請輸入 4 到 18 個英文字母、數字、空格或半形符號";
 "pin.again" = "請再次輸入密碼";
 "pin.mismatch" = "兩次輸入的密碼不同";
@@ -89,6 +105,7 @@
 "unlock.begin" = "按傳回鍵開始解鎖";
 "unlock.normal" = "請輸入月幕密碼";
 "unlock.trial" = "請輸入 6 位試用碼";
+"unlock.verifying" = "正在驗證密碼…";
 "unlock.release" = "放開傳回鍵完成解鎖";
 "unlock.long" = "最多 18 個字元，請按刪除鍵刪除多餘字元";
 "unlock.retry" = "密碼錯誤，請重新輸入";
@@ -108,7 +125,8 @@
 "error.permissions" = "請在系統設定的「隱私權與安全性」中檢查「輔助使用」和「輸入監控」，重新開啟月幕後再試。";
 "error.stopped" = "鍵盤和滑鼠攔截失效，遮罩已結束";
 "error.recheck" = "請檢查系統輸入權限後重新開啟。";
-"error.keychain" = "請確認登入鑰匙圈已解鎖後再試。錯誤代碼 %ld。";
+"error.keychain" = "無法匯入舊密碼。重試時允許讀取一次鑰匙圈，即可沿用原密碼。密碼未變更。錯誤代碼 %ld。";
+"error.passwordStore" = "請檢查本機的儲存空間及應用程式支援資料夾的讀寫權限。密碼未變更。錯誤代碼 %ld。";
 
 "eye.title" = "護眼";
 "eye.menu" = "護眼與休息…";
@@ -174,8 +192,9 @@
 "rules.limit" = "最長累計使用時間";
 "rules.limitAfter" = "累計上限";
 "rules.limitHint" = "疲勞值滿格或累計使用達到上限時提醒。短暫閒置不歸零，完整休息後重新累計。";
-"rules.fullIdle" = "閒置多久完全恢復";
-"rules.fatigue" = "兩者都從最後一次操作算起。疲勞值先慢後快地下降，完全恢復後重新計時。";
+"rules.fasterIdle" = "閒置多久加快恢復";
+"rules.fullIdle" = "閒置多久重新計時";
+"rules.fatigue" = "都從最後一次操作算起。用眼負荷每秒先慢後快地下降，重新計時才清除本輪累計時間。";
 "rules.activity" = "計時模式";
 "rules.mode" = "模式";
 "rules.pointer" = "滑鼠、觸控式軌跡板和捲動";
@@ -183,7 +202,7 @@
 "rules.changes" = "螢幕變化偵測";
 "rules.noCapture" = "偵測暫不可用，請檢查螢幕錄製權限。";
 "rules.noSignals" = "至少開啟一種活動來源才能計時。";
-"rules.smart" = "每 5 秒判斷一次。螢幕變化偵測每 15 秒比較主螢幕縮圖，只在記憶體處理。";
+"rules.smart" = "每秒檢查鍵盤和滑鼠活動。開啟畫面變化偵測後，每 15 秒在記憶體中比較主螢幕縮圖。";
 "rules.continuous" = "適合閱讀或觀影。螢幕喚醒時持續計時，鎖定螢幕、睡眠和密碼遮罩時按休息計算。";
 "rules.fixed" = "依設定的時間輪流工作和休息，不計算疲勞值。沒動鍵盤滑鼠也會計時。鎖定螢幕、睡眠或遮罩時暫停，離開滿一次休息時間後重新計時。";
 "rules.cover" = "護眼提醒不攔截鍵盤和滑鼠。密碼遮罩期間會收起提醒，休息結束不會解鎖。";
@@ -277,6 +296,8 @@
 "focus.next" = "下次休息";
 "focus.nextAt" = "預計 %@ 休息";
 "focus.active" = "正在計時";
+"focus.slow" = "緩慢恢復中";
+"focus.faster" = "加快恢復中";
 "focus.idleNow" = "閒置恢復中";
 "focus.pending" = "等待活動";
 "focus.tracking" = "僅計時";
@@ -294,7 +315,7 @@
 "focus.edit" = "自訂…";
 "focus.duration" = "休息 %@";
 "focus.whileIdle" = "偵測到活動後繼續計時";
-"focus.recovering" = "未偵測到操作，已暫停統計，休息提醒會延後。";
+"focus.recovering" = "再閒置 %@ 就會重新計時。";
 "focus.hint" = "按使用時間估算，離開時會自動恢復。";
 "focus.hourly" = "每小時用眼";
 "focus.previous" = "前一天";
@@ -303,7 +324,7 @@
 "focus.plan25" = "25 分鐘 / 5 分鐘";
 "focus.preview" = "休息預覽";
 "focus.compliance" = "已完成 %ld / %ld";
-"focus.percent" = "疲勞值 %ld%%";
+"focus.percent" = "疲勞值 %@%%";
 "app.duplicate" = "月幕或舊版 BackgroundLock正在執行";
 "app.quitPrior" = "請先從選單列結束執行中的版本，再開啟月幕。";
 "rules.next" = "顯示下次休息時間";

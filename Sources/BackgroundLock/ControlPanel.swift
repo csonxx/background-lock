@@ -19,6 +19,37 @@ enum WakeChoice: Int, CaseIterable {
     }
 }
 
+@MainActor
+extension PasswordStatus {
+    var label: String {
+        switch self {
+        case .checking: tr("pin.checking")
+        case .missing: tr("pin.missing")
+        case .legacy: tr("pin.legacy")
+        case .configured: tr("pin.configured")
+        case .unavailable: tr("pin.unavailable")
+        }
+    }
+
+    var action: String? {
+        switch self {
+        case .checking: nil
+        case .missing: tr("pin.action")
+        case .legacy, .configured: tr("pin.change")
+        case .unavailable: tr("pin.retry")
+        }
+    }
+
+    var menuTitle: String {
+        switch self {
+        case .checking: tr("pin.name") + "…"
+        case .missing: tr("pin.menu")
+        case .legacy, .configured: tr("pin.changeTitle") + "…"
+        case .unavailable: tr("pin.name") + " · " + tr("pin.retry")
+        }
+    }
+}
+
 @MainActor @Observable
 final class ControlState {
     let eye: EyeMonitor
@@ -35,6 +66,30 @@ final class ControlState {
     var accessibility = false
     var monitoring = false
     var trialResult: String?
+    private(set) var passwordStatus = PasswordStatus.checking
+    @ObservationIgnored private var passwordCheck: Task<Void, Never>?
+
+    @discardableResult
+    func refreshPasswordStatus(using lookup: @escaping @Sendable () -> PasswordStatus = { PasswordStore.local.status() })
+        -> Task<Void, Never> {
+        if let passwordCheck { return passwordCheck }
+        if passwordStatus == .unavailable { passwordStatus = .checking }
+        let task = Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) { lookup() }.value
+            guard !Task.isCancelled else { return }
+            self?.passwordCheck = nil
+            self?.passwordStatus = result
+        }
+        passwordCheck = task
+        return task
+    }
+
+    // A completed save or load supersedes a lookup that started before it.
+    func recordPasswordStatus(_ status: PasswordStatus) {
+        passwordCheck?.cancel()
+        passwordCheck = nil
+        passwordStatus = status
+    }
 
     var permissionLabel: String {
         if accessibility && monitoring { return tr("permissions.granted") }
@@ -55,6 +110,7 @@ struct ControlPanel: View {
     @State private var showResult = false
     @State private var showShortcut = false
     @State private var showDelay = false
+    @State private var showDimming = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -109,17 +165,7 @@ struct ControlPanel: View {
 
     private var access: some View {
         group("nav.access") {
-            Button { perform(.password) } label: {
-                HStack(spacing: 6) {
-                    itemTitle("key.fill", Veil.gold, tr("pin.name"), note: tr("pin.guide"))
-                    Text(tr("pin.action"))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Veil.accent)
-                        .padding(.horizontal, 11).frame(height: 30)
-                        .insetControl(Veil.blue.opacity(0.14)).fixedSize()
-                }
-                .padding(.horizontal, 16).frame(height: 68).contentShape(Rectangle()).pointerHighlight(radius: 15)
-            }
+            passwordRow
             divider
             Button { showPermissions.toggle() } label: {
                 HStack(spacing: 6) {
@@ -142,6 +188,46 @@ struct ControlPanel: View {
         }
     }
 
+    private var passwordRow: some View {
+        let status = state.passwordStatus
+        let saved = status.isSet
+        let color = saved ? Veil.mint : status == .checking ? Veil.dim : Veil.gold
+        return Button { perform(.password) } label: {
+            HStack(spacing: 11) {
+                SymbolTile(symbol: "key.fill", tint: color)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(tr("pin.name")).font(.system(size: 14, weight: .medium)).lineLimit(2)
+                    HStack(spacing: 4) {
+                        if status != .checking {
+                            Image(systemName: saved ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                                .accessibilityHidden(true)
+                        }
+                        Text(status.label).fontWeight(.medium).lineLimit(2)
+                        if status == .configured {
+                            ViewThatFits(in: .horizontal) {
+                                Text("· " + tr("pin.guide")).foregroundStyle(Veil.dim).fixedSize()
+                                Color.clear.frame(width: 0, height: 0)
+                            }
+                        }
+                    }
+                    .font(.system(size: 12)).foregroundStyle(color)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if let action = status.action {
+                    Text(action).font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Veil.accent)
+                        .padding(.horizontal, 11).frame(height: 30)
+                        .insetControl(Veil.blue.opacity(0.14)).fixedSize()
+                }
+            }
+            .padding(.horizontal, 16).frame(height: 68).contentShape(Rectangle()).pointerHighlight(radius: 15)
+        }
+        .disabled(status == .checking)
+        .help(status == .configured ? tr("pin.guide") : status.label)
+        .accessibilityLabel([tr("pin.name"), status.label, status.action].compactMap { $0 }.joined(separator: ", "))
+    }
+
     private var behavior: some View {
         group("nav.behavior") {
             HStack(spacing: 5) {
@@ -157,9 +243,11 @@ struct ControlPanel: View {
                                 ?? state.wake.label)
                 }.menuStyle(.borderlessButton).fixedSize().tint(Veil.accent)
                     .padding(.horizontal, 8).frame(height: 29).insetControl().pointerHighlight()
-            }.padding(.horizontal, 16).frame(height: 68)
+            }.padding(.horizontal, 16).frame(height: 46)
             divider
             configurableRow(.idle, showing: $showDelay)
+            divider
+            configurableRow(.dim, showing: $showDimming).help(tr("dim.help"))
             divider
             Toggle(isOn: Binding(get: { state.compatibility }, set: { value in
                 if value != state.compatibility { perform(.compatibility) }
@@ -168,7 +256,7 @@ struct ControlPanel: View {
                           note: tr(state.compatibility ? "cover.softwareNote" : "cover.codex"))
             }
             .toggleStyle(.switch).tint(Veil.blue).controlSize(.small)
-            .padding(.horizontal, 16).frame(height: 78)
+            .padding(.horizontal, 16).frame(height: 63)
             .help(tr("cover.softwareHelp"))
         }
     }
@@ -252,13 +340,23 @@ struct ControlPanel: View {
 
     private func configurableRow(_ kind: CoverSettingsEditor.Kind, showing: Binding<Bool>) -> some View {
         let rescue = kind == .rescue
-        let enabled = rescue ? state.rescue : state.idle
-        let title = tr(rescue ? "cover.rescue" : "cover.idle")
+        let title = kind.title
         let settings = state.settings
-        let choice = rescue ? settings.shortcut + " · " + tr("time.seconds", settings.holdSeconds)
-                            : tr("time.rest", settings.idleMinutes)
+        let enabled: Bool
+        let choice: String
+        switch kind {
+        case .rescue:
+            enabled = state.rescue
+            choice = settings.shortcut + " · " + tr("time.seconds", settings.holdSeconds)
+        case .idle:
+            enabled = state.idle
+            choice = tr("time.rest", settings.idleMinutes)
+        case .dim:
+            enabled = settings.dimming.enabled
+            choice = tr("time.seconds", settings.dimming.seconds)
+        }
         return HStack(spacing: 11) {
-            SymbolTile(symbol: rescue ? "lifepreserver" : "timer", tint: rescue ? Veil.lilac : Veil.accent)
+            SymbolTile(symbol: kind.icon, tint: rescue ? Veil.lilac : Veil.accent)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
                     Text(title).font(.system(size: 14, weight: .medium)).lineLimit(2)
@@ -279,10 +377,15 @@ struct ControlPanel: View {
                 }
             }
             Toggle(title, isOn: Binding(get: { enabled }, set: { value in
-                if value != enabled { perform(rescue ? .rescue : .idle) }
+                guard value != enabled else { return }
+                if kind == .dim {
+                    var next = settings
+                    next.dimming.enabled = value
+                    perform(.settings(next))
+                } else { perform(rescue ? .rescue : .idle) }
             })).labelsHidden().toggleStyle(.switch).controlSize(.small)
         }
-        .padding(.horizontal, 16).frame(height: rescue ? 78 : 60)
+        .padding(.horizontal, 16).frame(height: rescue ? 78 : 48)
     }
 
     private var permissionDetails: some View {

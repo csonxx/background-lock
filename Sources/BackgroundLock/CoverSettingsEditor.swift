@@ -1,24 +1,46 @@
 import SwiftUI
 
 struct CoverSettingsEditor: View {
-    enum Kind { case rescue, idle }
+    enum Kind {
+        case rescue, idle, dim
+
+        var icon: String {
+            switch self {
+            case .rescue: "lifepreserver"
+            case .idle: "timer"
+            case .dim: "moon.zzz.fill"
+            }
+        }
+
+        @MainActor var title: String {
+            switch self {
+            case .rescue: tr("cover.rescue")
+            case .idle: tr("cover.idle")
+            case .dim: tr("dim.title")
+            }
+        }
+    }
     let kind: Kind
     let finish: (CoverSettings?) -> Void
     @State private var draft: CoverSettings
-    @State private var minutes: String
+    @State private var duration: String
+    @State private var showExternalHint: Bool
 
-    init(kind: Kind, settings: CoverSettings, finish: @escaping (CoverSettings?) -> Void) {
+    init(kind: Kind, settings: CoverSettings, showExternalHint: Bool = false,
+         finish: @escaping (CoverSettings?) -> Void) {
+        _showExternalHint = State(initialValue: showExternalHint)
         self.kind = kind
         self.finish = finish
         _draft = State(initialValue: settings)
-        _minutes = State(initialValue: String(settings.idleMinutes))
+        _duration = State(initialValue: String(kind == .dim ? settings.dimming.seconds : settings.idleMinutes))
     }
 
     private var selection: CoverSettings? {
         var result = draft
-        if kind == .idle {
-            guard let value = Int(minutes) else { return nil }
-            result.idleMinutes = value
+        if kind != .rescue {
+            guard let value = Int(duration) else { return nil }
+            if kind == .dim { result.dimming.seconds = value }
+            else { result.idleMinutes = value }
         }
         return result.isValid ? result : nil
     }
@@ -26,9 +48,9 @@ struct CoverSettingsEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
             HStack(spacing: 10) {
-                SymbolTile(symbol: kind == .rescue ? "lifepreserver" : "timer",
+                SymbolTile(symbol: kind.icon,
                            tint: kind == .rescue ? Veil.lilac : Veil.accent)
-                Text(tr(kind == .rescue ? "cover.rescue" : "cover.idle"))
+                Text(kind.title)
                     .font(.system(size: 17, weight: .semibold))
             }
             if kind == .rescue { shortcutEditor } else { idleEditor }
@@ -36,8 +58,8 @@ struct CoverSettingsEditor: View {
             HStack {
                 Button(tr("cover.reset")) {
                     let original = CoverSettings()
-                    if kind == .idle {
-                        minutes = String(original.idleMinutes)
+                    if kind != .rescue {
+                        duration = String(kind == .dim ? original.dimming.seconds : original.idleMinutes)
                     } else {
                         draft.flags = original.flags
                         draft.key = nil
@@ -59,6 +81,9 @@ struct CoverSettingsEditor: View {
         .padding(20).background(Veil.surface)
         .environment(\.colorScheme, .dark)
         .environment(\.locale, Localization.shared.locale)
+        .task {
+            if kind == .dim && !showExternalHint { showExternalHint = await BacklightWorker.needsBlackFallback() }
+        }
     }
 
     private var shortcutEditor: some View {
@@ -103,32 +128,38 @@ struct CoverSettingsEditor: View {
     private var idleEditor: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                ForEach([1, 5, 10, 15, 30, 60], id: \.self) { value in
+                ForEach(kind == .dim ? [10, 15, 30, 60, 120, 300] : [1, 5, 10, 15, 30, 60], id: \.self) { value in
                     Button {
-                        minutes = String(value)
+                        duration = String(value)
                     } label: {
                         Text(String(value))
                             .font(.system(size: 14, weight: .semibold))
                             .frame(maxWidth: .infinity, minHeight: 31)
-                            .foregroundStyle(Int(minutes) == value ? Veil.background : .white)
-                            .background(Int(minutes) == value ? Veil.accent : .white.opacity(0.10),
+                            .foregroundStyle(Int(duration) == value ? Veil.background : .white)
+                            .background(Int(duration) == value ? Veil.accent : .white.opacity(0.10),
                                         in: RoundedRectangle(cornerRadius: 8))
                             .contentShape(Rectangle()).pointerHighlight()
                     }.buttonStyle(.plain)
                 }
             }
             HStack {
-                Text(tr("cover.delay"))
+                Text(tr(kind == .dim ? "dim.delay" : "cover.delay"))
                 Spacer()
-                TextField(tr("cover.delay"), text: $minutes)
+                TextField(tr(kind == .dim ? "dim.delay" : "cover.delay"), text: $duration)
                     .labelsHidden().multilineTextAlignment(.center)
                     .textFieldStyle(.plain).monospacedDigit().frame(width: 66, height: 30)
                     .insetControl(.black.opacity(0.2))
-                Text(tr("rules.minutes"))
+                Text(tr(kind == .dim ? "rules.seconds" : "rules.minutes"))
             }
-            Text(tr(selection == nil ? "cover.range" : "cover.session"))
+            Text(tr(kind == .dim ? (selection == nil ? "dim.range" : "dim.help")
+                                 : (selection == nil ? "cover.range" : "cover.session")))
                 .foregroundStyle(selection == nil ? Color.orange : Veil.dim)
                 .fixedSize(horizontal: false, vertical: true)
+            if showExternalHint {
+                Label(tr("dim.externalHint"), systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 12.5)).foregroundStyle(Veil.gold)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }
